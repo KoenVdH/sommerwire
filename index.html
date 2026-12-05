@@ -1299,6 +1299,8 @@ function loadModel(m, keepFreq, fromLink) {
 
 /* ---------------- edits ---------------- */
 let calcTimer = null;
+// what the steering line under the sources table says from a model change until the next calculation
+const STEER_STALE = 'Steering: the model changed since the last calculation; calculate to see the steering of the drive as it is now.';
 // what the radio-to-antenna sections can do with this many sources, said where you set them
 function renderChainNotes() {
   const m = S.model; if (!m || !m.sources || !m.feed || !m.tuner) return;
@@ -1311,6 +1313,7 @@ function renderChainNotes() {
 }
 function changed(immediate, modelEdited = true) {
   if (!$('#segCheckOut').hidden && !$('#segCheck').disabled) $('#segCheckOut').hidden = true;
+  if ($('#steerOut')) $('#steerOut').textContent = STEER_STALE;
   renderChainNotes();
   if (modelEdited) invalidateSweep();
   S.dirty = true;
@@ -1600,6 +1603,50 @@ function fillVoltagesFor() {
   });
   if ($('#useVolts')) $('#useVolts').disabled = !rows;
 }
+/* Steering of the drive as calculated, with several sources: the azimuth cut the Far field tab draws (at the elevation
+   of maximum gain, total field, every 1°) read for its strongest direction, front-to-back and deepest null, in dB
+   relative to the maximum. Nothing is solved or sampled for it: heading and F/B are Calculate's own, and the null is
+   the lowest 1° sample, so a null between two samples can be a little deeper and lies within a degree of it. Withheld,
+   with the reason, when the cut has no single strongest direction or cannot be read. */
+const STEER = { maxEl: 80, flatDb: 1, tieDb: 0.5, sep: 30, floorDb: 40 };
+function steerOf(r) {
+  const num = x => typeof x === 'number' && Number.isFinite(x), cut = r && r.cutAz;
+  if (!Array.isArray(cut) || cut.length !== 361 || !cut.every((p, i) => Array.isArray(p) && p[0] === i && num(p[1])) || ![r.el, r.az, r.fb, r.gain].every(num)) return { state: 'unreadable' };
+  const el = r.el;
+  if (!(r.Pin > 0)) return { state: 'no-power', el };
+  if (Math.abs(el) > STEER.maxEl) return { state: 'steep', el };
+  const d = cut.slice(0, 360).map(p => p[1]), top = r.gain, high = Math.max(...d), low = Math.min(...d), away = (a, b) => { const x = Math.abs(a - b) % 360; return Math.min(x, 360 - x); };
+  if (high <= -299) return { state: 'no-field', el };
+  if (top - low < STEER.flatDb) return { state: 'flat', el };
+  // Calculate's maximum lies on this cut; a sample clearly stronger means the search took a lesser lobe
+  if (high > top + 0.01) return { state: 'off-max', el };
+  // the local extremes of the periodic cut, a flat stretch counted once: s = 1 the maxima, s = -1 the minima
+  const ext = s => d.reduce((o, b, i) => (s * (b - d[(i + 359) % 360]) >= 0 && s * (b - d[(i + 1) % 360]) > 0 ? o.concat(i) : o), []);
+  // no single heading: another maximum 30° or more away within 0.5 dB of the strongest
+  if (ext(1).some(i => away(i, r.az) >= STEER.sep && top - d[i] <= STEER.tieDb)) return { state: 'rival', el };
+  // the deepest null (of equal samples the first in azimuth), with the minima 30° or more away that are within 0.5 dB of
+  // it or, like it, more than 40 dB deep
+  const lo = d.findIndex(x => x <= low + 1e-9), deep = top - low;
+  const nulls = [lo].concat(ext(-1).filter(i => away(i, lo) >= STEER.sep && (d[i] - low <= STEER.tieDb || (deep > STEER.floorDb && top - d[i] > STEER.floorDb)))).sort((a, b) => a - b);
+  return { state: 'figures', el, az: r.az, back: (r.az + 180) % 360, fb: r.fb, deep, nulls: nulls.length > 2 ? null : nulls };
+}
+function steerText(s) {
+  const lead = 'Steering as calculated', at = num => ', at ' + fmt(num, 1) + '° elevation (that of maximum gain)';
+  if (s.state === 'figures') return lead + at(s.el) + ': strongest toward ' + fmt(s.az, 1) + '° azimuth, front-to-back ' + fmt(s.fb, 1) + ' dB against ' + fmt(s.back, 1) + '°, deepest null ' +
+    (s.deep > STEER.floorDb ? 'more than ' + STEER.floorDb : fmt(s.deep, 1)) + ' dB below the strongest ' + (s.nulls ? 'toward ' + s.nulls.map(a => a + '°').join(' and ') : 'in several directions') + '.';
+  if (s.state === 'flat') return lead + at(s.el) + ': the cut varies by less than ' + STEER.flatDb + ' dB all round, so it has no single strongest direction, front-to-back or null.';
+  if (s.state === 'rival') return lead + at(s.el) + ': another maximum ' + STEER.sep + '° or more away comes within ' + STEER.tieDb + ' dB of the strongest, so the cut has no single heading, front-to-back or null.';
+  if (s.state === 'off-max') return lead + at(s.el) + ': a direction on this cut is stronger than the maximum Calculate found, so no heading, front-to-back or null is given.';
+  if (s.state === 'steep') return lead + ': maximum gain is at ' + fmt(s.el, 1) + '° elevation, within ' + (90 - STEER.maxEl) + '° of straight up or down, where an azimuth cut gives no heading.';
+  if (s.state === 'no-power') return lead + ': the sources together take no power in this calculation, so its pattern has no scale.';
+  if (s.state === 'no-field') return lead + at(s.el) + ': there is no field on this cut.';
+  return lead + ': the azimuth cut of this calculation could not be read.';
+}
+function steerHtml(r) {
+  return '<p id="steerOut" style="margin:10px 0 0;max-width:72ch">' + (S.dirty ? STEER_STALE : steerText(steerOf(r))) + '</p><p class="hint" style="margin-top:4px">One azimuth cut, the one the Far field tab draws: total field in 1° steps, in dB relative to the maximum, azimuth 0° along +X and counter-clockwise. A null between two steps can be a little deeper than shown.' +
+    (r.approx ? ' Approximate, like the gain: the currents come from the perfect mirror (see the warning above).' : '') +
+    (r.zmat && r.zmat.zr ? ' It describes the voltages this calculation was made with; wanted currents below count once Use these voltages has calculated them.' : '') + '</p>';
+}
 function renderResults() {
   $('#resTbl tbody').innerHTML = S.history.map((r, i) => '<tr class="' + (i === 0 ? 'latest' : '') + '"><td>' + (S.history.length - i) + '</td><td class="nm"></td><td>' + fmt(r.f, 3) + '</td><td>' + fmt(r.R, 2) + '</td><td>' + fmt(r.X, 2) + '</td><td>' + (r.swr < 100 ? fmt(r.swr, 2) : '> 99') +
     '</td><td>' + (r.approx ? '≈ ' : '') + fmt(r.gain, 2) + '</td><td>' + (r.eff ? (r.eff.approx ? '≈ ' : '') + effPct(r.eff.rad) : '–') + '</td><td>' + (r.feed ? (r.feed.swr < 100 ? fmt(r.feed.swr, 2) : '> 99') : '–') + '</td><td>' + ((r.feed || r.xfmr || r.tuner) && r.eff ? (r.eff.approx ? '≈ ' : '') + effPct(r.eff.rad * chainOf(r).k) : '–') + '</td><td>' + fmt(r.fb, 2) + '</td><td>' + fmt(r.el, 1) + '</td><td>' + GNAME[r.ground] + '</td><td>' + (r.ground ? fmt(r.height, 1) : '–') + '</td><td>' + polLabel(r) + '</td><td>' + (r.rdf != null ? fmt(r.rdf, 2) : '–') + '</td><td>' + r.N + '</td></tr>').join('');
@@ -1625,7 +1672,7 @@ function renderResults() {
       (many ? '<th title="Current magnitude over that of the reference source">|I| rel</th><th title="Phase of the current, from the start of the wire toward its end, minus that of the reference source">Phase °</th>' : '') + '<th>Power W</th></tr></thead><tbody>' +
       r.sources.map(s => '<tr' + (s === ref ? ' class="latest"' : '') + '><td>' + esc(s.spec) + '</td><td>' + fmt(s.R, 2) + '</td><td>' + fmt(s.X, 2) + '</td><td>' + sw(s) + '</td>' + (xf ? '<td>' + (s.ratio !== 1 ? +s.ratio.toFixed(3) + ':1' : '–') + '</td><td>' + z(s.Rant, s.Xant) + '</td>' : '') + '<td>' + fmt(mag(s), 4) + '</td>' +
         (many ? '<td>' + rel(s) + '</td><td>' + phs(s) + '</td>' : '') + '<td>' + fmt(s.P, 4) + '</td></tr>').join('') + '</tbody></table></div>' +
-      (many && r.zmat ? zmatHtml(r, ref, esc) : '');
+      (many ? steerHtml(r) : '') + (many && r.zmat ? zmatHtml(r, ref, esc) : '');
     if (many && r.zmat && r.zmat.zr) fillVoltagesFor();
   } else $('#srcRes').innerHTML = '';
   renderEffBreakdown(r);
@@ -1967,6 +2014,7 @@ function dragMove(sx, sy) {
     ED.hover = { kind: 'grid', p: v3.add(d.groups[0][0], delta) };
   }
   S.dirty = true;
+  if ($('#steerOut')) $('#steerOut').textContent = STEER_STALE;
   drawView();
   if ($('#autoCalc').checked) calculate({ live: true });
 }
