@@ -24,7 +24,7 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Sources** with an optional ideal balun or unun (4:1, 49:1…), **loads** (series L–C or parallel L–C traps with coil and
   capacitor loss and coil self-capacitance, or R + jX) and **transmission lines** across feed gaps, like NEC's TL card, with
   velocity factor and cable loss, for example a coax centre line in a hexbeam.
-- **Insulated wire** (thin-sheath approximation, as NEC-4) and wire materials from copper to magnetic steel.
+- **Insulated wire** (thin-sheath approximation, applied to the charge on the wire) and wire materials from copper to magnetic steel.
 - **Tube elements**: build telescoping Yagi elements from their sections; steps in diameter are solved directly (no
   NEC-2-style substitution needed), and the DL6WU/G3SEK boom correction handles elements through a metal boom.
 - **Ground**: free space, perfect ground, or real ground with εr and conductivity. Impedance over real ground with

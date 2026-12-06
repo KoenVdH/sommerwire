@@ -357,6 +357,8 @@
     const H = hasGround ? (+g.height || 0) : 0;
     const segCfg = Object.assign({ dm1: 400, dm2: 40, sc: 2, ec: 1 }, model.seg || {});
     const warnings = [];
+    // in a medium, segments follow its shorter wavelength (and decay length): lambda / |sqrt(eps_c)|
+    const med = mediumOf(model, lambda), segLambda = med ? lambda / Math.max(1, Math.hypot(med.nr, med.ni)) : lambda;
 
     const centerWires = new Set();
     (model.sources || []).concat(model.loads || []).forEach(s => {
@@ -386,7 +388,7 @@
       wireSegs.push([]);
       if (!(L > 0) || !(a > 0)) { if (!(L > 0)) warnings.push('Wire ' + (wi + 1) + ' has zero length.'); return; }
       if (hasGround && (A[2] < -GROUND_CONTACT_TOL || B[2] < -GROUND_CONTACT_TOL)) warnings.push('Wire ' + (wi + 1) + ' goes below ground.');
-      const lens = segmentLengths(L, w.seg | 0, lambda, segCfg, a, centerWires.has(wi));
+      const lens = segmentLengths(L, w.seg | 0, segLambda, segCfg, a, centerWires.has(wi));
       const u = scl(sub(B, A), 1 / L);
       let t = 0, prev = nodeId(A);
       lens.forEach((dl, k) => {
@@ -496,6 +498,57 @@
       im -= GL_W[q] * h * Math.sin(kr) / R;
     }
     out[o] = re; out[o + 1] = im;
+  }
+  /* psi with a complex wavenumber k = kr + j ki (ki < 0 in a lossy medium, so e^{-jkR} = e^{ki R} e^{-j kr R} decays).
+   * Same rules as psi(); kept apart so the free-space kernel stays as fast as it is. */
+  function psiC(r, p0, p1, a, kr, ki, out, o) {
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+    const L2 = dx * dx + dy * dy + dz * dz, L = Math.sqrt(L2);
+    const mx = (p0[0] + p1[0]) / 2 - r[0], my = (p0[1] + p1[1]) / 2 - r[1], mz = (p0[2] + p1[2]) / 2 - r[2];
+    const R0sq = mx * mx + my * my + mz * mz;
+    if (R0sq > 64 * L2) {
+      const R = Math.sqrt(R0sq + a * a), e = Math.exp(ki * R) / R;
+      out[o] = L * e * Math.cos(kr * R); out[o + 1] = -L * e * Math.sin(kr * R); return;
+    }
+    const ux = dx / L, uy = dy / L, uz = dz / L;
+    const wx = r[0] - p0[0], wy = r[1] - p0[1], wz = r[2] - p0[2];
+    const t0 = wx * ux + wy * uy + wz * uz;
+    let rho2 = wx * wx + wy * wy + wz * wz - t0 * t0; if (rho2 < 0) rho2 = 0; rho2 += a * a;
+    const h = L / 2;
+    let re = 0, im = 0;
+    if (R0sq > 6.25 * L2) {
+      for (let q = 0; q < 4; q++) {
+        const t = h + h * G4_X[q], R = Math.sqrt((t - t0) * (t - t0) + rho2), e = G4_W[q] * h * Math.exp(ki * R) / R;
+        re += e * Math.cos(kr * R); im -= e * Math.sin(kr * R);
+      }
+      out[o] = re; out[o + 1] = im; return;
+    }
+    const rho = Math.sqrt(rho2);
+    re = Math.asinh((L - t0) / rho) + Math.asinh(t0 / rho);
+    for (let q = 0; q < 8; q++) {
+      const t = h + h * GL_X[q];
+      const R = Math.sqrt((t - t0) * (t - t0) + rho2), e = Math.exp(ki * R);
+      // (e^{-jkR} - 1)/R
+      re += GL_W[q] * h * (e * Math.cos(kr * R) - 1) / R;
+      im -= GL_W[q] * h * e * Math.sin(kr * R) / R;
+    }
+    out[o] = re; out[o + 1] = im;
+  }
+  /* A homogeneous medium filling all space (engine only, a test bed for buried wires): eps_c = eps_r - j 60 lambda sigma,
+   * k1 = k0 sqrt(eps_c). Returns null for vacuum. Fields: eps_c (er, ei with ei <= 0), k1 / k0 (nr, ni with ni <= 0),
+   * 1 / eps_c (ir, ii). */
+  function mediumOf(model, lambda) {
+    const md = model.medium; if (!md) return null;
+    const er = +md.eps > 0 ? +md.eps : 1, ei = -60 * lambda * (+md.sigma > 0 ? +md.sigma : 0);
+    if (er === 1 && ei === 0) return null;
+    let [nr, ni] = csqrtE(er, ei); if (ni > 0) ni = -ni;
+    const d = er * er + ei * ei;
+    return { er, ei, nr, ni, ir: er / d, ii: -ei / d };
+  }
+  function csqrtE(a, b) {
+    const m = Math.hypot(a, b);
+    const r = Math.sqrt((m + a) / 2); let i = Math.sqrt(Math.max(0, (m - a) / 2)); if (b < 0) i = -i;
+    return [r, i];
   }
   const mirror = p => [p[0], p[1], -p[2]];
 
@@ -921,6 +974,11 @@
     const k = 2 * Math.PI / mesh.lambda;
     const omega = 2 * Math.PI * f * 1e6;
     const S = segs.length, Hn = halves.length;
+    // a homogeneous medium around everything (engine only, the test bed for buried wires): kernel with k1 = k0 sqrt(eps_c),
+    // charge potentials over eps_c; mu is mu0 everywhere, so the vector-potential term keeps k0
+    const med = mediumOf(model, mesh.lambda);
+    if (med && hasGround) throw new Error('A medium around the antenna can only be combined with free space (no ground) for now.');
+    const k1r = med ? k * med.nr : k, k1i = med ? k * med.ni : 0;
 
     // Kernel tables are built one row at a time: all half pieces seen from a node, and all segments
     // seen from a test point. Bases are ordered by node and run along the wires, so rows are reused.
@@ -961,6 +1019,34 @@
       const lowW = new Set(); segs.forEach(sg => { if (Math.min(sg.p0[2], sg.p1[2]) < 0.2 * mesh.lambda) lowW.add(sg.wire); });
       if (lowW.size) mesh.warnings.push('Wires ' + [...lowW].map(w => 'w' + (w + 1)).slice(0, 6).join(', ') + (lowW.size > 6 ? ' …' : '') + ' run less than 0.2 λ (' + (0.2 * mesh.lambda).toFixed(1) + ' m) above real ground. The complex image underestimates ground loss there, so the feed resistance comes out too low and the gain too high (for a 20 m dipole about 0.7 dB at 3 m, 3.5 dB at 1 m), and very close to the soil the resistance can even go negative. Choose Sommerfeld for the impedance over real ground.');
     }
+    /* Insulated wire, charge form. The sheath (radius a to b = a + t, eps_ins) replaces the surrounding medium
+     * (eps_out: 1 in air, eps_c in a medium) close to the wire, so a line charge q sees an extra potential across it,
+     *   dphi = q ln(b/a) / (2 pi eps0) (1/eps_ins - 1/eps_out),
+     * added at the segment's own midpoint as dpsi = 2 (eps_out/eps_ins - 1) ln(b/a) in psi units (charge over eps_out).
+     * The series form below follows from this one by assuming the current varies as e^{-jkz} with k of the outer
+     * medium. In air that holds well (the propagation constants of the two agree within 0.1 %), but in soil the current
+     * on an insulated wire travels much more as in the insulation: for 1 mm of PE on a 1 mm wire in average soil
+     * (7.1 MHz) the series form gives a sixth of the attenuation of the exact mode, the charge form agrees with it
+     * (validation/medium.test.js). On a finite antenna in air the charge form also handles the charge piling up at the
+     * ends and at the feed, so it shortens a dipole a little more (1 mm PE on a 10 m dipole: resonance 14.15 instead of
+     * 14.19 MHz). It is the default since 1.16.0; ins.mode 'series' keeps the series form for comparison. */
+    let insQ = null;
+    {
+      const ins = model.ins;
+      if (ins && +ins.t > 0 && +ins.er >= 1 && (med || ins.mode !== 'series')) {
+        const er = +ins.er, td = +ins.tand > 0 ? +ins.tand : 0, dd = er * (1 + td * td);
+        // 1/eps_ins = (1 + j td) / dd;  eps_out / eps_ins
+        const oR = med ? med.er : 1, oI = med ? med.ei : 0, qR = (oR - oI * td) / dd, qI = (oR * td + oI) / dd;
+        const set = Array.isArray(ins.wires) ? new Set(ins.wires) : null;
+        const dr = new Float64Array(S), di = new Float64Array(S), lnba = new Float64Array(S);
+        segs.forEach((sg, q) => {
+          if (set && !set.has(sg.wire)) return;
+          const l = Math.log((sg.a + ins.t / 1000) / sg.a); lnba[q] = l;
+          dr[q] = 2 * (qR - 1) * l; di[q] = 2 * qI * l;
+        });
+        insQ = { dr, di, lnba, imInv: td / dd };
+      }
+    }
     const halfM0 = halves.map(h => mirror(h.p0)), halfM1 = halves.map(h => mirror(h.p1));
     let hNode = -1;
     const hRow = new Float64Array(Hn * 2), hRowI = hasGround ? new Float64Array(Hn * 2) : null;
@@ -969,7 +1055,7 @@
       hNode = ni; const r = nodes[ni].p;
       for (let hh = 0; hh < Hn; hh++) {
         const hv = halves[hh];
-        psi(r, hv.p0, hv.p1, hv.seg.a, k, hRow, 2 * hh);
+        if (med) psiC(r, hv.p0, hv.p1, hv.seg.a, k1r, k1i, hRow, 2 * hh); else psi(r, hv.p0, hv.p1, hv.seg.a, k, hRow, 2 * hh);
         if (hasGround) { const pec = allPec; if (cdepth && !pec) psiImg(r, hv.p0, hv.p1, hv.seg.a, k, cdepth[0], cdepth[1], hRowI, 2 * hh); else if (noImage && !pec) { hRowI[2 * hh] = 0; hRowI[2 * hh + 1] = 0; } else psi(r, halfM0[hh], halfM1[hh], hv.seg.a, k, hRowI, 2 * hh); }
       }
     }
@@ -979,9 +1065,11 @@
       const r = pt(pi), row = new Float64Array(S * 2), rowI = hasGround ? new Float64Array(S * 2) : null;
       for (let q = 0; q < S; q++) {
         const sg = segs[q];
-        psi(r, sg.p0, sg.p1, sg.a, k, row, 2 * q);
+        if (med) psiC(r, sg.p0, sg.p1, sg.a, k1r, k1i, row, 2 * q); else psi(r, sg.p0, sg.p1, sg.a, k, row, 2 * q);
         if (hasGround) { const pec = allPec; if (cdepth && !pec) psiImg(r, sg.p0, sg.p1, sg.a, k, cdepth[0], cdepth[1], rowI, 2 * q); else if (noImage && !pec) { rowI[2 * q] = 0; rowI[2 * q + 1] = 0; } else psi(r, segM0[q], segM1[q], sg.a, k, rowI, 2 * q); }
       }
+      // insulation (charge form): the extra potential of a segment's own charge across its sheath, at its own midpoint
+      if (insQ && pi >= nNodes) { const q = pi - nNodes; row[2 * q] += insQ.dr[q]; row[2 * q + 1] += insQ.di[q]; }
       e = [row, rowI]; fullCache.set(pi, e);
       if (fullCache.size > 8) fullCache.delete(fullCache.keys().next().value);
       return e;
@@ -1020,7 +1108,9 @@
             isr -= c * (FBi[s2] - FAi[s2]); isi -= c * (FBi[s2 + 1] - FAi[s2 + 1]);
           }
         }
-        let zr = pre * (-k * ai + si / k), zi = pre * (k * ar - sr / k);
+        let zr, zi;
+        if (med) { zr = pre * (-k * ai + (si * med.ir + sr * med.ii) / k); zi = pre * (k * ar + (si * med.ii - sr * med.ir) / k); }
+        else { zr = pre * (-k * ai + si / k); zi = pre * (k * ar - sr / k); }
         if (hasGround) {
           const yr = pre * (-k * iai + isi / k), yi = pre * (k * iar - isr / k);
           zr += gR * yr - gI * yi; zi += gR * yi + gI * yr;
@@ -1051,10 +1141,11 @@
         for (const [i, di] of list) for (const [j, dj] of list) { const d = dot(di, dj); Zr[i * N + j] += r * d; Zi[i * N + j] += x * d; }
       });
     }
-    // insulated wire: a distributed series impedance per metre (the thin-sheath approximation NEC-4 also uses)
+    // insulated wire, series form (only with ins.mode 'series', in air; the charge form above is the default):
+    // a distributed series impedance per metre, the thin-sheath approximation NEC-4's insulated-wire option uses,
     //   Z' = j omega mu0/(2 pi) (1 - 1/eps*) ln(b/a),  eps* = eps_r (1 - j tan d)
     const ins = model.ins;
-    if (ins && +ins.t > 0 && +ins.er >= 1) {
+    if (ins && +ins.t > 0 && +ins.er >= 1 && !insQ) {
       const er = +ins.er, td = +ins.tand > 0 ? +ins.tand : 0, dd = er * (1 + td * td);
       const A = 1 - 1 / dd, B = td / dd, set = Array.isArray(ins.wires) ? new Set(ins.wires) : null;
       byHalf().forEach((list, hi) => {
@@ -1236,6 +1327,14 @@
     // power lost in wires, insulation, loads and lines (peak phasors, so P = |I|^2 R / 2)
     let pW = 0, pI = 0;
     for (let h = 0; h < Hn; h++) { const m2 = hr[h] * hr[h] + hiA[h] * hiA[h]; pW += 0.5 * hRw[h] * m2; pI += 0.5 * hRi[h] * m2; }
+    if (insQ && insQ.imInv > 0) {
+      // charge form: P = (omega/2) Im K sum |q_s|^2 L_s, K = ln(b/a) / (2 pi eps0 eps_ins) (the sheath's own loss only),
+      // with q_s = (dI/dl)_s / (j omega)
+      const Dr = new Float64Array(S), Di = new Float64Array(S);
+      bases.forEach((b, i) => [b.a, b.b].forEach(pp => { if (pp) { Dr[pp.seg] += pp.c * Ir[i]; Di[pp.seg] += pp.c * Ii[i]; } }));
+      const EPS0 = 1 / (MU0 * 299792458 * 299792458);
+      for (let q = 0; q < S; q++) if (insQ.lnba[q]) pI += 0.5 * insQ.lnba[q] / (2 * Math.PI * EPS0) * insQ.imInv * segs[q].len * (Dr[q] * Dr[q] + Di[q] * Di[q]) / omega;
+    }
     const loadLoss = loadsUsed.map(u => {
       let ir = 0, ii = 0; for (let i = 0; i < N; i++) if (u.sg[i]) { ir += u.sg[i] * Ir[i]; ii += u.sg[i] * Ii[i]; }
       return { pos: u.ld.pos, P: 0.5 * u.zr * (ir * ir + ii * ii), I: Math.hypot(ir, ii), Z: Math.hypot(u.zr, u.zi), choke: u.ld.type === 3 ? { core: u.ld.core, mix: u.ld.mix, stack: u.ld.stack, N: u.ld.N } : null };
@@ -1879,6 +1978,7 @@
   // opts.early(a): called with the impedance, feed line, unun and tuner as soon as they are known, before the far
   // field is sampled, so a slow pattern does not hold back the SWR (after an idea of Joeri Van Dooren, PR #15)
   function analyze(model, f, opts) {
+    if (model.medium) throw new Error('A medium around the antenna is an engine test bed: it has an impedance but no far field.');
     const res = solve(model, f, opts && opts.zmatrix ? { zmatrix: true } : undefined);
     const s0 = res.sources[0];
     // a transformer with losses at the first source replaces its ideal ratio: the feed sees its input impedance
@@ -2317,6 +2417,6 @@
     const sg = mesh.segs[loc.seg]; return loc.half % 2 ? sg.p1 : sg.p0;
   }
 
-  root.MM = { measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
+  root.MM = { psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
     varValue, applyVars, evalGoals, makeOptimizer, feedImpedance, findResonance };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

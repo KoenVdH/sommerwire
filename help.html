@@ -287,7 +287,7 @@ Two workable stand-ins: leave the radials out, put the vertical on the ground an
 <h3 id="m-eff">Antenna efficiency</h3>
 <p>Efficiency is the share of the power at the feed point that leaves as radiation. Sommerwire accounts for every loss it models:</p>
 <ul>
-  <li><b>Wires</b>: |I|²R/2 summed over all half segments, with the skin-effect resistance of the chosen material; <b>insulation</b> the same with the loss part of the sheath impedance.</li>
+  <li><b>Wires</b>: |I|²R/2 summed over all half segments, with the skin-effect resistance of the chosen material; <b>insulation</b> from the loss part of the jacket's extra potential and the charge on each segment.</li>
   <li><b>Loads</b>: |I|²R/2 of every coil, capacitor, trap or fixed R + jX, listed one by one, so the cost of a loading coil with Q 200 or a terminating resistor is visible.</li>
   <li><b>Transmission lines</b>: the power that goes into a lossy line at both ends and does not come out.</li>
   <li><b>Ground</b>: in free space and over perfect ground nothing is lost, and the radiated power is the input minus the losses above (exact within the method). Over real ground the radiated power is the sky-wave pattern integrated over the hemisphere, on a grid that follows the antenna's height and size so the ground-reflection lobes are sampled; what is left after the other losses is ground loss. That includes the power carried off along the surface (the ground wave), which is not in the sky-wave pattern.</li>
@@ -337,9 +337,10 @@ Two workable stand-ins: leave the radials out, put the vertical on the ground an
 <p>Checked: lossless parts match exactly; an L network from 200 to 50 Ω loses Q<sub>net</sub>/Q<sub>coil</sub> = √3/100 = 1.7 %, as the textbook approximation says; the losses in the parts add up to the tuner's loss. Limits: the parts are ideal apart from their Q (no stray capacitance, no self-resonance of the coil, no switching steps), and a tuner at the antenna is fed through the coax from 50 Ω.</p>
 
 <h3 id="m-ins">Insulated wire</h3>
-<p>A plastic jacket around a wire slows the wave along it, so an insulated dipole resonates lower than a bare one of the same length (or must be cut shorter). Sommerwire models the jacket as a series impedance per metre of wire, the thin-sheath approximation that NEC-4's insulated-wire option also uses:</p>
-<p class="mono">Z′ = jωμ₀/(2π) · (1 − 1/ε*) · ln(b/a),  ε* = ε<sub>r</sub>(1 − j tan δ)</p>
-<p>with a the wire radius and b = a + the insulation thickness. The real part of Z′ is the dielectric loss, from the loss tangent. For a 2 mm wire with 0.8 mm of PVC (εr 3.5) the 20 m dipole resonates 2.6 % lower, with polyethylene (εr 2.3) 2.0 % lower, in line with the 2–5 % usually measured. The approximation holds for a jacket thin compared with the wavelength, which is always the case for wire antennas. Typical values: PVC εr 3–3.5, tan δ 0.01–0.05; polyethylene 2.3 and PTFE 2.1, both with tan δ below 0.001.</p>
+<p>A plastic jacket around a wire slows the wave along it, so an insulated dipole resonates lower than a bare one of the same length (or must be cut shorter). Sommerwire uses the thin-sheath approximation: close to the wire the jacket takes the place of the air, so the charge on each segment sees an extra potential across the jacket,</p>
+<p class="mono">Δφ = q · ln(b/a) / (2πε₀) · (1/ε* − 1),  ε* = ε<sub>r</sub>(1 − j tan δ)</p>
+<p>with q the charge per metre, a the wire radius and b = a + the insulation thickness. The imaginary part of 1/ε* gives the dielectric loss, from the loss tangent. For a 2 mm wire with 0.8 mm of PVC (εr 3.5) the 20 m dipole resonates 2.9 % lower, with polyethylene (εr 2.3) 2.3 % lower, in line with the 2–5 % usually measured. The approximation holds for a jacket thin compared with the wavelength, which is always the case for wire antennas. Typical values: PVC εr 3–3.5, tan δ 0.01–0.05; polyethylene 2.3 and PTFE 2.1, both with tan δ below 0.001.</p>
+<p>NEC-4's insulated-wire option turns the same idea into a series impedance per metre, Z′ = jωμ₀/(2π) · (1 − 1/ε*) · ln(b/a), by assuming the current varies along the wire as it would in free space. On a long wire the two agree within 0.1 %; on a dipole the charge form also accounts for the charge piling up at the ends and the feed, and shortens it a little more (1 mm of PE on a 10 m dipole: resonance 14.15 MHz instead of 14.19 MHz). Sommerwire used the series form up to version 1.15; the charge form also stays right for a wire in soil, where the current no longer varies as in free space.</p>
 <ul>
 </ul>
 
