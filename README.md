@@ -133,7 +133,7 @@ The tests are in [validation](validation) (`buried-*.test.js`, `medium.test.js`)
 
 Thin wires only; a wire touching the ground switches the impedance to the perfect mirror unless it continues into
 the soil, and the gain is then approximate (marked ≈, and limited so the pattern never holds more power than the feed
-supplies); wires in the soil need real ground with Sommerfeld, take a few seconds per frequency and are not yet
+supplies); wires in the soil need real ground with Sommerfeld, take one to a few seconds per frequency and are not yet
 compared with NEC-4; no layered soil or ground wave; walls and other dielectrics apart from wire insulation are not modelled; baluns are ideal
 transformers; at most 2500 unknowns. The
 Help tab lists these and the open questions in full.

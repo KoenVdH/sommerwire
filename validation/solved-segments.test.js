@@ -28,7 +28,7 @@ for (const ground of [{ type: 0 }, { type: 1 }, { type: 2, height: -1 }]) {
 test('a long passive wire reports the coarsened count named in its warning', () => {
   const r = calculate({ wires: [wire, { ...wire, x1: 1, x2: 1, y1: 0, y2: 30, seg: 2600 }], sources: [{ pos: 'w1c' }], ground: { type: 0 } });
   const expected = Math.ceil(30 * 20 / MM.lambdaOf(14.15));
-  assert.ok(r.warnings.some(w => w.includes('w2: ' + expected + ' segments')));
+  assert.ok(r.warnings.some(w => w.includes('passive wire w2 ') && w.includes('(' + expected + ' segments)')), r.warnings.join(' | '));
   assert.deepEqual(r.wireSegments, [6, expected]);
   assert.equal(r.wireSegments.reduce((a, b) => a + b), r.nseg);
 });

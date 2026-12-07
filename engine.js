@@ -362,22 +362,28 @@
     const dl = Math.min(rho > 0 ? Math.PI / rho : Infinity, Z > 0 ? 3 / Z : Infinity);
     const seq = Array.from({ length: nOut }, () => []);
     const part = new Float64Array(nOut);
-    let a = lamB, prev = null, stable = 0;
+    // With the source and observer both close to the surface (Z << rho) the extrapolated estimate settles to 1e-5 or
+    // better within some ten intervals and then drifts as more are added; keep the estimate that changed least and stop
+    // once a dozen more intervals have not improved on it.
+    let a = lamB, prev = null, stable = 0, best = null, bestD = Infinity, bestIt = 0;
     for (let it = 0; it < 300; it++) {
       quad(a, a + dl, 10, (l, w) => fn(l, Math.sqrt(l * l - k0 * k0), 0, w, part));
       a += dl;
       let pm = 0; for (let q = 0; q < nOut; q++) { seq[q].push(part[q]); pm = Math.max(pm, Math.abs(part[q])); }
-      if (Math.exp(-a * Z) * a * a * a < 1e-14 * (1 + pm)) { prev = Array.from(part); break; }
+      if (Math.exp(-a * Z) * a * a * a < 1e-14 * (1 + pm)) { prev = Array.from(part); best = null; break; }
       if (it >= 4) {
         const est = seq.map(s => wynn(s.slice(-14)));
         if (prev) {
           let d = 0, m = 0; for (let q = 0; q < nOut; q++) { d = Math.max(d, Math.abs(est[q] - prev[q])); m = Math.max(m, Math.abs(est[q]) + Math.abs(acc[q])); }
           stable = d < 1e-9 * m ? stable + 1 : 0;
+          if (d < bestD * m) { bestD = d / m; best = est; bestIt = it; }
         }
         prev = est;
-        if (stable >= 2) break;
+        if (stable >= 2) { best = null; break; }
+        if (it - bestIt >= 12 && bestD < 1e-5) break;
       }
     }
+    if (best) prev = best;
     for (let q = 0; q < nOut; q++) acc[q] += prev ? prev[q] : part[q];
     return acc;
   }
@@ -400,6 +406,53 @@
    * about D, along which the field changes on the soil wavelength and decay length, so the grid in w follows |k1| D;
    * close to the crossing of a wire (za + zs below D) it spans every ratio of height to depth. Stored as R e^{j k0 R} F like the 2-D tables, 4-point Lagrange in
    * all three directions. */
+  /* pointX at several depths zs[l] of the source below the surface with the same rho and H = za + zs: the breakpoints of
+   * pointG depend only on rho and H, so one pass over the spectrum serves them all. The soil quantities and the Bessel
+   * functions are shared; per depth only e^{-u0 za - u1 zs} and the asymptote differ. Returns 12 reals per depth. */
+  function pointXn(c, rho, H, zs) {
+    const n = zs.length, asy = zs.map(z => asyX(c, H - z, z)), k2 = c.k0 * c.k0;
+    const fn = (lam, u0r, u0i, w, acc) => {
+      const p = soilParts(c, lam, u0r, u0i);
+      const xs = Math.exp(-p.u1r * H) * w, ps = -p.u1i * H, sr = xs * Math.cos(ps), si = xs * Math.sin(ps);
+      const bur = p.iur * sr - p.iui * si, bui = p.iur * si + p.iui * sr;
+      const tsr = c.taur * sr - c.taui * si, tsi = c.taur * si + c.taui * sr;
+      const tbr = c.taur * bur - c.taui * bui, tbi = c.taur * bui + c.taui * bur;
+      const tur = c.taur * p.u1r - c.taui * p.u1i, tui = c.taur * p.u1i + c.taui * p.u1r;
+      const x = lam * rho, J0 = bj0(x), J1 = bj1(x), J1r = rho > 1e-12 ? J1 / rho : lam / 2, l2 = lam * lam, l3 = l2 * lam;
+      const c1r = lam * (k2 * bur + (tur * sr - tui * si)), c1i = lam * (k2 * bui + (tur * si + tui * sr));
+      const ex = Math.exp(-lam * H) * w, dur = p.u1r - u0r, dui = p.u1i - u0i;
+      // e = e^{-u0 H} e^{-(u1 - u0) zs}
+      const e0 = Math.exp(-u0r * H) * w, e0r = e0 * Math.cos(u0i * H), e0i = -e0 * Math.sin(u0i * H);
+      for (let l = 0, o = 0; l < n; l++, o += 12) {
+        const z = zs[l], ea = Math.exp(-dur * z), er0 = ea * Math.cos(dui * z), ei0 = -ea * Math.sin(dui * z);
+        const er = e0r * er0 - e0i * ei0, ei = e0r * ei0 + e0i * er0;
+        const ar = 2 * (p.iWr * er - p.iWi * ei), ai = 2 * (p.iWr * ei + p.iWi * er);
+        let vr = l3 * ar - c1r, vi = l3 * ai - c1i;
+        acc[o] += J0 * vr; acc[o + 1] += J0 * vi;
+        vr = u0r * ar - u0i * ai - tsr; vi = u0r * ai + u0i * ar - tsi; acc[o + 2] += J1 * l2 * vr; acc[o + 3] += J1 * l2 * vi;
+        vr = 2 * (p.isr * er - p.isi * ei) - bur; vi = 2 * (p.isr * ei + p.isi * er) - bui; acc[o + 4] += J0 * lam * vr; acc[o + 5] += J0 * lam * vi;
+        vr = ar - tbr; vi = ai - tbi; acc[o + 6] += J0 * l3 * vr; acc[o + 7] += J0 * l3 * vi; acc[o + 8] += J1r * l2 * vr; acc[o + 9] += J1r * l2 * vi;
+        vr = tsr - (p.u1r * ar - p.u1i * ai); vi = tsi - (p.u1r * ai + p.u1i * ar); acc[o + 10] += J1 * l2 * vr; acc[o + 11] += J1 * l2 * vi;
+        const a = asy[l], Ar = a.ar * lam, Ai = a.ai * lam;
+        const pr = (Ar + a.br) * ex, pi = (Ai + a.bi) * ex, qr = (Ar + a.cr) * ex, qi = (Ai + a.ci) * ex;
+        acc[o] -= J0 * pr; acc[o + 1] -= J0 * pi; acc[o + 2] -= J1 * pr; acc[o + 3] -= J1 * pi;
+        acc[o + 6] -= J0 * qr; acc[o + 7] -= J0 * qi; acc[o + 8] -= J1r * a.ar * ex; acc[o + 9] -= J1r * a.ai * ex;
+        acc[o + 10] += J1 * qr; acc[o + 11] += J1 * qi;
+      }
+    };
+    const out = pointG(c, rho, H, fn, 12 * n);
+    const R = Math.hypot(rho, H), iR = 1 / R, iR3 = iR * iR * iR, iRH = 1 / (R * (R + H));
+    for (let l = 0, o = 0; l < n; l++, o += 12) {
+      const a = asy[l];
+      out[o] += a.ar * H * iR3 + a.br * iR; out[o + 1] += a.ai * H * iR3 + a.bi * iR;
+      out[o + 2] += a.ar * rho * iR3 + a.br * rho * iRH; out[o + 3] += a.ai * rho * iR3 + a.bi * rho * iRH;
+      out[o + 6] += a.ar * H * iR3 + a.cr * iR; out[o + 7] += a.ai * H * iR3 + a.ci * iR;
+      out[o + 8] += a.ar * iRH; out[o + 9] += a.ai * iRH;
+      out[o + 10] -= a.ar * rho * iR3 + a.cr * rho * iRH; out[o + 11] -= a.ai * rho * iR3 + a.ci * rho * iRH;
+    }
+    return out;
+  }
+
   function table3(c, Rmin, Rmax, thMax, Dmax, opt) {
     opt = opt || {};
     const dx = Math.log(opt.q || 1.12), Rc = (opt.lam || 2 * Math.PI / c.k0) / (opt.nl || 24) / dx, nt = Math.max(3, opt.nt || 18);
@@ -417,8 +470,9 @@
       const cr = R * Math.cos(c.k0 * R), ci = R * Math.sin(c.k0 * R);
       for (let j = 0; j < NT; j++) {
         const t = j * dth, rho = R * Math.sin(t), H = R * Math.cos(t);
+        const zs = Array.from({ length: NZ }, (_, l) => l * dz * sm(H)), P = pointXn(c, rho, H, zs);
         for (let l = 0; l < NZ; l++) {
-          const zs = l * dz * sm(H), F = fieldsX(c, pointX(c, rho, H - zs, zs)), o = ((i * NT + j) * NZ + l) * NC;
+          const F = fieldsX(c, P.subarray(12 * l, 12 * l + 12)), o = ((i * NT + j) * NZ + l) * NC;
           for (let m = 0; m < 5; m++) { T[o + 2 * m] = F[2 * m] * cr - F[2 * m + 1] * ci; T[o + 2 * m + 1] = F[2 * m] * ci + F[2 * m + 1] * cr; }
         }
       }
@@ -445,7 +499,7 @@
     return { evalF, points: nr * NT * NZ, nr, nt, nz };
   }
 
-  root.SOMM = { bj0, bj1, gauss, context, point, fields, wynn, table, integrand, integSS, integX, fieldsSS, fieldsX, pointG, pointSS, pointX, table3 };
+  root.SOMM = { bj0, bj1, gauss, context, point, fields, wynn, table, integrand, integSS, integX, fieldsSS, fieldsX, pointG, pointSS, pointX, pointXn, table3 };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
 
 (function (root) {
@@ -687,7 +741,7 @@
     if (close.length) warnings.push('Parallel wires ' + close.map(([i, j, g]) => 'w' + i + ' and w' + j + ' (' + +(g * 100).toFixed(g < 0.1 ? 1 : 0) + ' cm apart)').join(', ') +
       ' are closer together than half a segment, and their segment ends do not line up. The current that runs between them as on a transmission line then loses its power balance: its small resistance, and with it the power and loss of that mode, can come out wrong, even negative. The feed impedance is hardly affected. Where you can, segment these wires so their segment ends line up where they run side by side: the same segment length on both, starting from the same point (Seg on the Geometry tab).');
 
-    return { lambda, f, segs, nodes, halves, bases, wireSegs, hasGround, H, warnings };
+    return { lambda, f, segs, nodes, halves, bases, wireSegs, hasGround, H, warnings, soilLambda: inSoil ? soilLambda : 0 };
   }
 
   /* ---------- kernel integral psi(r) = int e^{-jkR}/R dl over a straight piece ----------
@@ -824,29 +878,66 @@
   }
 
   /* ---------- complex LU factorisation with partial pivoting (row-major, in place) ----------
-   * Factor once, then solve for as many right-hand sides as needed (sources and line ports). */
+   * Factor once, then solve for as many right-hand sides as needed (sources and line ports).
+   * Blocked: a panel of NB columns is factored first (the same pivots as one column at a time), then the rows to its
+   * right (U12 = L11^-1 A12), then the rest of the matrix in one pass, four panel rows at a time (A22 -= L21 U12). The
+   * matrix is read once per panel instead of once per column: 1.6 times as fast at 2000 unknowns. */
   function luFactor(n, Ar, Ai) {
-    const piv = new Int32Array(n);
-    for (let c = 0; c < n; c++) {
-      let p = c, best = -1;
-      for (let r = c; r < n; r++) { const m = Ar[r * n + c] ** 2 + Ai[r * n + c] ** 2; if (m > best) { best = m; p = r; } }
-      if (best === 0) throw new Error('Singular matrix — check that wires connect properly.');
-      piv[c] = p;
-      if (p !== c) {
-        for (let j = 0; j < n; j++) {
-          let t = Ar[c * n + j]; Ar[c * n + j] = Ar[p * n + j]; Ar[p * n + j] = t;
-          t = Ai[c * n + j]; Ai[c * n + j] = Ai[p * n + j]; Ai[p * n + j] = t;
+    const piv = new Int32Array(n), NB = 64;
+    for (let k0 = 0; k0 < n; k0 += NB) {
+      const k1 = Math.min(n, k0 + NB);
+      for (let c = k0; c < k1; c++) {
+        let p = c, best = -1;
+        for (let r = c; r < n; r++) { const o = r * n + c, m = Ar[o] * Ar[o] + Ai[o] * Ai[o]; if (m > best) { best = m; p = r; } }
+        if (best === 0) throw new Error('Singular matrix — check that wires connect properly.');
+        piv[c] = p;
+        if (p !== c) {
+          for (let j = 0, a = c * n, b = p * n; j < n; j++) {
+            let t = Ar[a + j]; Ar[a + j] = Ar[b + j]; Ar[b + j] = t;
+            t = Ai[a + j]; Ai[a + j] = Ai[b + j]; Ai[b + j] = t;
+          }
+        }
+        const rc = c * n, pr = Ar[rc + c], pi = Ai[rc + c], pm = pr * pr + pi * pi;
+        for (let r = c + 1; r < n; r++) {
+          const rr = r * n, xr = Ar[rr + c], xi = Ai[rr + c];
+          if (xr === 0 && xi === 0) continue;
+          const fr = (xr * pr + xi * pi) / pm, fi = (xi * pr - xr * pi) / pm;
+          Ar[rr + c] = fr; Ai[rr + c] = fi;            // keep the multiplier (L part)
+          for (let j = c + 1; j < k1; j++) {
+            const ar = Ar[rc + j], ai = Ai[rc + j];
+            Ar[rr + j] -= fr * ar - fi * ai; Ai[rr + j] -= fr * ai + fi * ar;
+          }
         }
       }
-      const rc = c * n, pr = Ar[rc + c], pi = Ai[rc + c], pm = pr * pr + pi * pi;
-      for (let r = c + 1; r < n; r++) {
-        const rr = r * n, xr = Ar[rr + c], xi = Ai[rr + c];
-        if (xr === 0 && xi === 0) continue;
-        const fr = (xr * pr + xi * pi) / pm, fi = (xi * pr - xr * pi) / pm;
-        Ar[rr + c] = fr; Ai[rr + c] = fi;            // keep the multiplier (L part)
-        for (let j = c + 1; j < n; j++) {
-          const ar = Ar[rc + j], ai = Ai[rc + j];
-          Ar[rr + j] -= fr * ar - fi * ai; Ai[rr + j] -= fr * ai + fi * ar;
+      if (k1 >= n) break;
+      for (let i = k0 + 1; i < k1; i++) {
+        const ri = i * n;
+        for (let t = k0; t < i; t++) {
+          const fr = Ar[ri + t], fi = Ai[ri + t];
+          if (fr === 0 && fi === 0) continue;
+          const rt = t * n;
+          for (let j = k1; j < n; j++) { const ar = Ar[rt + j], ai = Ai[rt + j]; Ar[ri + j] -= fr * ar - fi * ai; Ai[ri + j] -= fr * ai + fi * ar; }
+        }
+      }
+      for (let r = k1; r < n; r++) {
+        const rr = r * n;
+        let t = k0;
+        for (; t + 3 < k1; t += 4) {
+          const a0 = Ar[rr + t], b0 = Ai[rr + t], a1 = Ar[rr + t + 1], b1 = Ai[rr + t + 1];
+          const a2 = Ar[rr + t + 2], b2 = Ai[rr + t + 2], a3 = Ar[rr + t + 3], b3 = Ai[rr + t + 3];
+          if (a0 === 0 && b0 === 0 && a1 === 0 && b1 === 0 && a2 === 0 && b2 === 0 && a3 === 0 && b3 === 0) continue;
+          const r0 = t * n, r1 = r0 + n, r2 = r1 + n, r3 = r2 + n;
+          for (let j = k1; j < n; j++) {
+            const u0 = Ar[r0 + j], v0 = Ai[r0 + j], u1 = Ar[r1 + j], v1 = Ai[r1 + j], u2 = Ar[r2 + j], v2 = Ai[r2 + j], u3 = Ar[r3 + j], v3 = Ai[r3 + j];
+            Ar[rr + j] -= a0 * u0 - b0 * v0 + a1 * u1 - b1 * v1 + a2 * u2 - b2 * v2 + a3 * u3 - b3 * v3;
+            Ai[rr + j] -= a0 * v0 + b0 * u0 + a1 * v1 + b1 * u1 + a2 * v2 + b2 * u2 + a3 * v3 + b3 * u3;
+          }
+        }
+        for (; t < k1; t++) {
+          const a0 = Ar[rr + t], b0 = Ai[rr + t];
+          if (a0 === 0 && b0 === 0) continue;
+          const r0 = t * n;
+          for (let j = k1; j < n; j++) { const u0 = Ar[r0 + j], v0 = Ai[r0 + j]; Ar[rr + j] -= a0 * u0 - b0 * v0; Ai[rr + j] -= a0 * v0 + b0 * u0; }
         }
       }
     }
@@ -904,6 +995,20 @@
     return s;
   }
 
+  /* Sommerfeld tables depend only on the soil, the frequency and their extents. The extents are rounded outward to
+   * fixed steps (R by a factor 2^(1/4), angles to pi/32), so a table also serves the next calculation when wires move a
+   * little (tuning, optimizing, dragging), and a result never depends on what was calculated before it. */
+  const tabCache = [];
+  const qUp = x => Math.pow(2, Math.ceil(4 * Math.log2(x) - 1e-9) / 4), qDown = x => Math.pow(2, Math.floor(4 * Math.log2(x) + 1e-9) / 4);
+  const qTh = t => Math.min(Math.PI / 2, Math.ceil(t / (Math.PI / 32) - 1e-9) * Math.PI / 32);
+  function cachedTable(kind, sctx, args, make) {
+    const key = [kind, sctx.k0, sctx.k1r, sctx.k1i, sctx.G[0], sctx.G[1]].concat(args).join(',');
+    const i = tabCache.findIndex(e => e.key === key);
+    const e = i >= 0 ? tabCache.splice(i, 1)[0] : { key, tab: make.apply(null, args) };
+    tabCache.push(e); if (tabCache.length > 6) tabCache.shift();
+    return e.tab;
+  }
+
   /* ---------- main solve ---------- */
   /* Sommerfeld remainder: for every pair of half segments (test i, source j), with unit directions u,
    *   G_ij = int_i int_j u_i . E_rem(r_i; r_j, u_j) dl dl,   E_rem from the interpolation table,
@@ -918,7 +1023,8 @@
     }));
     halves.forEach(h => { Lmax = Math.max(Lmax, h.len); });
     const rhoMax = Math.hypot(x1 - x0, y1 - y0), Rmin = Math.max(2 * zmin, 1e-4);
-    const tab = SOMM.table(sctx, Rmin, Math.hypot(rhoMax, 2 * zmax) + 1e-6, Math.max(0.2, Math.atan2(rhoMax, Rmin)));
+    const tab = cachedTable('A', sctx, [qDown(Rmin), qUp(Math.hypot(rhoMax, 2 * zmax) + 1e-6), qTh(Math.max(0.2, Math.atan2(rhoMax, Rmin)))],
+      (a, b, t) => SOMM.table(sctx, a, b, t));
     mesh.sommPoints = tab.points;
     const used = new Uint8Array(Hn);
     bases.forEach(b => [b.a, b.b].forEach(pp => { if (pp) used[pp.half] = 1; }));
@@ -1004,21 +1110,24 @@
     // The soil tables are coarser than the air table: their grids follow the soil wavelength and |k1| R in theta, and
     // at that spacing the feed impedance is already stable to 1e-5 (twice as fine in every direction changes it less
     // than 0.001 ohm for wires 2 cm from the surface in wet soil at 14 MHz and for buried radials at 3.6 MHz).
+    // The soil-to-air table, the costliest, takes coarser steps in R (ratio 1.2, lambda/12; 0.0002 ohm) but not in theta.
     const ntS = R => Math.max(12, Math.min(48, Math.ceil(m1 ** 0.5 * R))), q = 1.15, nl = 16;
     let tA = null, tS = null, tX = null, pts = 0;
     if (hasA) {
       const Rmin = Math.max(2 * eA.z0, 1e-4), rho = rhoOf(eA);
-      tA = SOMM.table(sctx, Rmin, Math.hypot(rho, 2 * eA.z1) + 1e-6, Math.max(0.2, Math.atan2(rho, Rmin))); pts += tA.points;
+      tA = cachedTable('A', sctx, [qDown(Rmin), qUp(Math.hypot(rho, 2 * eA.z1) + 1e-6), qTh(Math.max(0.2, Math.atan2(rho, Rmin)))],
+        (a, b, t) => SOMM.table(sctx, a, b, t)); pts += tA.points;
     }
     if (hasS) {
-      const Rmin = Math.max(2 * eS.z0, 1e-4), rho = rhoOf(eS), Rmax = Math.hypot(rho, 2 * eS.z1) + 1e-6;
-      tS = SOMM.table(sctx, Rmin, Rmax, Math.max(0.2, Math.atan2(rho, Rmin)),
-        { F: (r, Z) => SOMM.fieldsSS(sctx, SOMM.pointSS(sctx, r, Z)), lam: Math.min(lamS, 2 * Math.PI / k), nt: ntS(Rmax), q, nl });
+      const Rmin = Math.max(2 * eS.z0, 1e-4), rho = rhoOf(eS), Rmax = qUp(Math.hypot(rho, 2 * eS.z1) + 1e-6);
+      tS = cachedTable('S', sctx, [qDown(Rmin), Rmax, qTh(Math.max(0.2, Math.atan2(rho, Rmin)))], (a, b, t) => SOMM.table(sctx, a, b, t,
+        { F: (r, Z) => SOMM.fieldsSS(sctx, SOMM.pointSS(sctx, r, Z)), lam: Math.min(lamS, 2 * Math.PI / k), nt: ntS(b), q, nl }));
       pts += tS.points;
     }
     if (hasA && hasS) {
-      const Hmin = Math.max(eA.z0 + eS.z0, 1e-4), rho = rhoOf(eAll), Rmax = Math.hypot(rho, eA.z1 + eS.z1) + 1e-6;
-      tX = SOMM.table3(sctx, Hmin, Rmax, Math.max(0.2, Math.atan2(rho, Hmin)), eS.z1, { lam: Math.min(lamS, 2 * Math.PI / k), nt: ntS(Rmax), q, nl });
+      const Hmin = Math.max(eA.z0 + eS.z0, 1e-4), rho = rhoOf(eAll), Rmax = qUp(Math.hypot(rho, eA.z1 + eS.z1) + 1e-6);
+      tX = cachedTable('X', sctx, [qDown(Hmin), Rmax, qTh(Math.max(0.2, Math.atan2(rho, Hmin))), qUp(eS.z1)],
+        (a, b, t, d) => SOMM.table3(sctx, a, b, t, d, { lam: Math.min(lamS, 2 * Math.PI / k), nt: ntS(b), q: 1.2, nl: 12 }));
       pts += tX.points;
     }
     mesh.sommPoints = pts;
@@ -1108,19 +1217,30 @@
     (model.sources || []).concat(model.loads || []).forEach(s => { const p = parsePos(s.pos); if (p) active.add(p.wire); });
     (model.tls || []).forEach(t => [t.p1, t.p2].forEach(x => { const p = parsePos(x); if (p) active.add(p.wire); }));
     const lenOf = w => Math.hypot(w.x2 - w.x1, w.y2 - w.y1, w.z2 - w.z1);
-    const cand = (model.wires || []).map((w, i) => ({ i, L: lenOf(w) })).filter(o => !active.has(o.i) && o.L > lambda).sort((a, b) => b.L - a.L);
+    // long passive wires in the air, and passive wires in the soil longer than a quarter of the wavelength there (many
+    // buried radials: the soil segmentation follows its much shorter wavelength); lengths in wavelengths of the medium
+    const lamS = mesh.soilLambda, inSoil = w => lamS > 0 && w.z1 + w.z2 < 0 && Math.max(w.z1, w.z2) <= GROUND_CONTACT_TOL;
+    const cand = (model.wires || []).map((w, i) => { const lam = inSoil(w) ? lamS : lambda; return { i, L: lenOf(w), lam }; })
+      .filter(o => !active.has(o.i) && o.L > (o.lam < lambda ? o.lam / 4 : lambda)).sort((a, b) => b.L / b.lam - a.L / a.lam);
     if (!cand.length) return mesh;
+    // wires of the same length in the same medium (a set of radials) are coarsened together, so they stay alike
+    const groups = [];
+    cand.forEach(c => { const g = groups.find(g => Math.abs(g[0].L - c.L) < 1e-3 && g[0].lam === c.lam); if (g) g.push(c); else groups.push([c]); });
+    // w3–w62 for runs of consecutive wires
+    const names = ids => { const a = ids.slice().sort((x, y) => x - y), out = []; for (let k = 0; k < a.length; ) { let e = k; while (e + 1 < a.length && a[e + 1] === a[e] + 1) e++; out.push(e - k >= 2 ? 'w' + (a[k] + 1) + '–w' + (a[e] + 1) : a.slice(k, e + 1).map(x => 'w' + (x + 1)).join(', ')); k = e + 1; } return out.join(', '); };
     const segs = (model.wires || []).map(w => w.seg), done = [];
     for (const per of [20, 10]) {
-      for (const c of cand) {
-        segs[c.i] = Math.max(2, Math.ceil(c.L / (lambda / per)));
-        if (!done.includes(c.i)) done.push(c.i);
+      for (const g of groups) {
+        g.forEach(c => { segs[c.i] = Math.max(2, Math.ceil(c.L / (c.lam / per))); if (!done.includes(c.i)) done.push(c.i); });
         const m2 = Object.assign({}, model, { wires: model.wires.map((w, i) => (segs[i] === w.seg ? w : Object.assign({}, w, { seg: segs[i] }))) });
         const mesh2 = buildMesh(m2, f);
         if (mesh2.bases.length <= MAX_UNKNOWNS) {
-          mesh2.warnings.push('To stay within ' + MAX_UNKNOWNS + ' unknowns, the long passive wire' + (done.length > 1 ? 's ' : ' ') +
-            done.map(i => 'w' + (i + 1)).join(', ') + ' (no source, load or line on ' + (done.length > 1 ? 'them' : 'it') + ') ' + (done.length > 1 ? 'were' : 'was') +
-            ' cut into coarser segments, about λ/' + per + ' at ' + f + ' MHz (' + done.map(i => 'w' + (i + 1) + ': ' + mesh2.wireSegs[i].length + ' segments').join(', ') + '). This usually changes the results little, but a passive wire close to the antenna carries induced current. To check, set Seg on those wires to these counts, then try finer counts on one wire at a time and compare impedance and gain.');
+          const counts = [...new Set(done.map(i => mesh2.wireSegs[i].length))], many = done.length > 1;
+          mesh2.warnings.push('To stay within ' + MAX_UNKNOWNS + ' unknowns, the ' + (cand.some(c => c.lam < lambda) ? '' : 'long ') + 'passive wire' + (many ? 's ' : ' ') +
+            names(done) + ' (no source, load or line on ' + (many ? 'them' : 'it') + ') ' + (many ? 'were' : 'was') +
+            ' cut into coarser segments, about λ/' + per + ' at ' + f + ' MHz' + (done.some(i => cand.find(c => c.i === i).lam < lambda) ? ' (in the soil: of the wavelength there)' : '') + ' (' +
+            (counts.length === 1 ? counts[0] + ' segments' + (many ? ' each' : '') : done.map(i => 'w' + (i + 1) + ': ' + mesh2.wireSegs[i].length + ' segments').join(', ')) +
+            '). This usually changes the results little, but a passive wire close to the antenna carries induced current. To check, set Seg on those wires to these counts, then try finer counts on one wire at a time and compare impedance and gain.');
           return mesh2;
         }
       }

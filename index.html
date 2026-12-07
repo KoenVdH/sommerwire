@@ -1034,6 +1034,8 @@ self.onmessage = (e) => {
       self.postMessage({ id, ok: true, data: MM.findResonance(model, f) });
     } else if (kind === 'segcheck') {
       self.postMessage({ id, ok: true, data: MM.segCheck(model, f) });
+    } else if (kind === 'build') {
+      self.postMessage({ id, ok: true, data: WMStart.build(e.data.type, e.data.p) });
     }
   } catch (err) { self.postMessage({ id, ok: false, error: err.message || String(err) }); }
 };
@@ -1091,8 +1093,10 @@ function onWorkerMsg(e) {
 function makeWorker() { const w = new Worker(workerUrl); w.onmessage = onWorkerMsg; return w; }
 async function startWorker() {
   try {
-    const src = await (await fetch('engine.js')).text();
-    workerUrl = URL.createObjectURL(new Blob([src + '\n' + WORKER_SRC], { type: 'text/javascript' }));
+    // the engine, and the New dialog's designs (tuning them takes seconds with buried radials, and the soil tables it
+    // builds then serve the first calculation too)
+    const [src, sg] = await Promise.all(['engine.js', 'startgen.js'].map(async u => (await fetch(u)).text()));
+    workerUrl = URL.createObjectURL(new Blob([src + '\n' + sg + '\n' + WORKER_SRC], { type: 'text/javascript' }));
     worker = makeWorker();
     worker.onerror = () => { worker = null; };
   } catch (e) { worker = null; workerUrl = null; }
@@ -1125,6 +1129,7 @@ function job(msg, onProgress, w) {
         return resolve(pts);
       }
       if (msg.kind === 'segcheck') return resolve(MM.segCheck(msg.model, msg.f));
+      if (msg.kind === 'build') return resolve(WMStart.build(msg.type, msg.p));
       if (msg.kind === 'res') {
         return resolve(MM.findResonance(msg.model, msg.f));
       }
@@ -3330,7 +3335,7 @@ function modelFromMAA(text) {
   return m;
 }
 /* a new design: one of the starting antennas of startgen.js, with its own settings, tuned to resonance */
-const NEW = { touched: new Set(), nameEdited: false };
+const NEW = { touched: new Set(), nameEdited: false, run: 0 };
 (() => {
   const groups = [];
   WMStart.ORDER.forEach(k => { const T = WMStart.TYPES[k]; let g = groups.find(x => x.name === T.group); if (!g) groups.push(g = { name: T.group, kinds: [] }); g.kinds.push(k); });
@@ -3382,10 +3387,11 @@ function readNewSettings() {
   }
   return p;
 }
-function newModel(kind, name, freq, gtype, p) {
-  const m = { name, freq, wires: [], sources: [], loads: [], tls: [], objects: [], material: 1, z0: 50, comment: '',
-    ground: { type: gtype, height: 0, eps: 13, sigma: 0.005, nf: 'sommerfeld' } };
-  const T = WMStart.TYPES[kind], b = WMStart.build(kind, Object.assign({ f: freq, ground: m.ground }, p));
+const newGround = gtype => ({ type: gtype, height: 0, eps: 13, sigma: 0.005, nf: 'sommerfeld' });
+// b: the design as WMStart.build returned it (in the worker) for these settings
+function newModel(kind, name, freq, gtype, p, b) {
+  const m = { name, freq, wires: [], sources: [], loads: [], tls: [], objects: [], material: 1, z0: 50, comment: '', ground: newGround(gtype) };
+  const T = WMStart.TYPES[kind];
   m.wires = b.wires; m.sources = b.sources; m.loads = b.loads || []; m.material = b.material;
   if (b.seg) m.seg = b.seg;
   if (b.ins) m.ins = Object.assign({}, b.ins);
@@ -3399,7 +3405,7 @@ function newModel(kind, name, freq, gtype, p) {
 $('#newBtn').onclick = () => {
   const f = S.calcFreq || 14.175;
   $('#nFreq').value = f; $('#nBand').value = bandOf(f) ? String(f) : '';
-  NEW.touched.clear(); NEW.nameEdited = false;
+  NEW.touched.clear(); NEW.nameEdited = false; NEW.run++;
   renderNewSettings(false); newAutoName();
   $('#nOk').disabled = false; $('#nOk').textContent = 'Start';
   $('#newDlg').showModal(); $('#nStart').focus();
@@ -3414,18 +3420,21 @@ $('#newForm').addEventListener('submit', e => {
   e.preventDefault();
   const kind = $('#nStart').value, err = $('#nErr');
   let p; try { p = readNewSettings(); } catch (x) { err.textContent = x.message; err.hidden = false; return; }
-  // tuning takes up to a second (buried radials up to half a minute): show it, and let the button repaint first
-  $('#nOk').disabled = true; $('#nOk').textContent = kind === 'gvert' && p.rz < 0 ? 'Tuning (buried radials: up to half a minute)…' : 'Tuning…';
-  setTimeout(() => {
+  // tuning takes up to a second (buried radials several seconds, more with many radials on the low bands), in the
+  // worker; Cancel closes the dialog and the result is then dropped
+  $('#nOk').disabled = true; $('#nOk').textContent = kind === 'gvert' && p.rz < 0 ? 'Tuning (buried radials: some seconds)…' : 'Tuning…';
+  const name = $('#nName').value.trim() || 'New antenna', freq = newFreq(), gtype = +$('#nGround').value, run = ++NEW.run;
+  const fail = x => { err.textContent = x.message; err.hidden = false; $('#nOk').disabled = false; $('#nOk').textContent = 'Start'; };
+  job({ kind: 'build', type: kind, p: Object.assign({ f: freq, ground: newGround(gtype) }, p) }).then(b => {
+    if (run !== NEW.run || !$('#newDlg').open) return;
     let m;
-    try { m = newModel(kind, $('#nName').value.trim() || 'New antenna', newFreq(), +$('#nGround').value, p); }
-    catch (x) { err.textContent = x.message; err.hidden = false; $('#nOk').disabled = false; $('#nOk').textContent = 'Start'; return; }
+    try { m = newModel(kind, name, freq, gtype, p, b); } catch (x) { return fail(x); }
     $('#newDlg').close('ok');
     S.history = []; loadModel(m);
     renderResults();
     if (kind === 'empty') { const t = $('button[data-tab=geometry]'); if (t) t.click(); }
     else showTab('view');
-  }, 30);
+  }, x => { if (run === NEW.run && $('#newDlg').open) fail(x); });
 });
 $('#exampleSel').onchange = e => {
   if (e.target.value === '') return;
