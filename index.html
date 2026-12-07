@@ -325,7 +325,7 @@ footer a { color: var(--accent); }
           <div class="seg" role="group" aria-label="Editor mode">
             <button type="button" data-mode="select" aria-pressed="true">Select <kbd>S</kbd></button><button type="button" data-mode="draw" aria-pressed="false">Draw <kbd>D</kbd></button><button type="button" data-mode="rotate" aria-pressed="false">Rotate <kbd>R</kbd></button>
           </div>
-          <button type="button" id="edUndo" disabled>Undo</button><button type="button" id="edRedo" disabled>Redo</button><button type="button" id="edFit">Fit</button><button type="button" id="edFeed" title="Zoom in on the feed point of the first source and rotate around it">Feed point</button><button type="button" id="edHouse">Add house</button>
+          <button type="button" id="edUndo" disabled>Undo</button><button type="button" id="edRedo" disabled>Redo</button><button type="button" id="edFit">Fit</button><button type="button" id="edFeed" title="Zoom in on the feed point of the first source and rotate around it">Feed point</button><button type="button" id="edHouse">Add house</button><button type="button" id="edRadials" title="A fan of radials from a hub: raised, or buried in the soil">Add radials</button>
         </div>
       </div>
       <div class="row">
@@ -439,7 +439,7 @@ footer a { color: var(--accent); }
             <label class="fld"><span>Conductivity (mS/m)</span><input id="cSig" inputmode="decimal"></label>
             <label class="fld"><span>Impedance over real ground</span><select id="cNf"><option value="sommerfeld">Sommerfeld (accurate, as NEC-2)</option><option value="complex">Complex image (fast approximation)</option><option value="perfect">Perfect mirror (as MININEC)</option></select></label>
           </div>
-          <p class="hint">With Real ground, the impedance is solved with Sommerfeld integrals, as NEC-2 does: exact for a flat homogeneous ground, so wires a few centimetres above the soil (radials, low dipoles, feed lines) come out right, ground loss included. "Complex image" is a faster approximation that underestimates ground loss closer to the soil than about 0.2 λ. "Perfect mirror" reproduces MININEC and MMANA-GAL. If any wire touches the ground, the whole impedance is solved over the perfect mirror; buried wires are not supported. The far field uses Fresnel reflection.</p>
+          <p class="hint">With Real ground, the impedance is solved with Sommerfeld integrals, as NEC-2 does: exact for a flat homogeneous ground, so wires a few centimetres above the soil (radials, low dipoles, feed lines) come out right, ground loss included. "Complex image" is a faster approximation that underestimates ground loss closer to the soil than about 0.2 λ. "Perfect mirror" reproduces MININEC and MMANA-GAL. If any wire touches the ground, the whole impedance is solved over the perfect mirror. With Real ground and Sommerfeld, wires may also go into the soil (a negative Z): buried radials, ground rods, a vertical fed against buried radials; see the Help. The far field uses Fresnel reflection, and for buried wires the wave transmitted through the surface.</p>
         </div>
       </section>
       <section class="stage" aria-labelledby="st-feed">
@@ -667,6 +667,30 @@ footer a { color: var(--accent); }
   </div>
 </dialog>
 
+<dialog id="radDlg">
+  <form method="dialog" style="display:grid;gap:12px" id="radForm">
+    <h2 style="margin:0;font-family:var(--f-display);font-size:16px">Add radials</h2>
+    <p class="hint" style="margin:0;color:var(--muted)">A fan of straight radials from a hub, evenly spread around it. The hub starts at the selected wire end, or else at the feed point. When the radials lie at another height than the hub, a vertical wire joins them to it. A negative radial height buries them: that needs Real ground with the Sommerfeld model, and at least 1 cm of depth.</p>
+    <div class="row">
+      <label class="fld"><span>Hub X (m)</span><input id="rdX" inputmode="decimal" style="width:6em"></label>
+      <label class="fld"><span>Hub Y (m)</span><input id="rdY" inputmode="decimal" style="width:6em"></label>
+      <label class="fld"><span>Hub Z (m)</span><input id="rdZ" inputmode="decimal" style="width:6em"></label>
+    </div>
+    <div class="row">
+      <label class="fld"><span>Number</span><input id="rdN" inputmode="numeric" style="width:5em" value="16"></label>
+      <label class="fld"><span>Length (m, or with R)</span><input id="rdL" style="width:7em" value="R/4" spellcheck="false" autocomplete="off"></label>
+      <label class="fld"><span>Radial height (m, below 0: buried)</span><input id="rdH" inputmode="decimal" style="width:6em" value="0.05"></label>
+      <label class="fld"><span>First radial at (°)</span><input id="rdA" inputmode="decimal" style="width:5em" value="0"></label>
+    </div>
+    <div class="row">
+      <label class="fld"><span>Wire diameter (mm)</span><input id="rdD" inputmode="decimal" style="width:6em" value="2"></label>
+      <label class="fld"><span>Wire</span><select id="rdI"><option value="bare">Bare</option><option value="pvc">Insulated (1 mm PVC)</option></select></label>
+    </div>
+    <p class="hint" id="rdErr" style="margin:0;color:var(--bad)" hidden></p>
+    <div class="row" style="justify-content:flex-end"><button type="submit" value="ok" class="primary" id="rdOk">Add</button><button type="submit" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
 <dialog id="shareDlg">
   <div style="display:grid;gap:10px">
     <h2 style="margin:0;font-family:var(--f-display);font-size:16px">Share link</h2>
@@ -694,6 +718,13 @@ const NF_MODES = ['sommerfeld', 'complex', 'perfect'];
 const yagiEl = (x, L, r) => ({ x1: String(x), y1: String(-L / 2), z1: '0', x2: String(x), y2: String(L / 2), z2: '0', r: String(r), seg: '-1' });
 const invH = Math.sqrt(10.18 * 10.18 - 25).toFixed(3);
 const q = 5.6, qh = q / 2;
+// a vertical fed 5 cm above average ground against n radials of 10 m, 5 cm above the ground or buried 5 cm deep
+const gmRad = (n, z, seg) => Array.from({ length: n }, (_, i) => ({ x1: '0', y1: '0', z1: z, x2: String(+(10 * Math.cos(2 * Math.PI * i / n)).toFixed(3)), y2: String(+(10 * Math.sin(2 * Math.PI * i / n)).toFixed(3)), z2: z, r: '1', seg: seg || '-1' }));
+const gmVert = (n, buried, top, comment, seg) => ({ name: 'Ground-mounted vertical, 40 m, ' + n + (buried ? ' buried radials' : ' radials 5 cm up'), freq: 7.1,
+  wires: [{ x1: '0', y1: '0', z1: '0.05', x2: '0', y2: '0', z2: String(top), r: '5', seg: '-1' }].concat(buried ? [{ x1: '0', y1: '0', z1: '-0.05', x2: '0', y2: '0', z2: '0.05', r: '1', seg: '-1' }] : [], gmRad(n, buried ? '-0.05' : '0.05', seg)),
+  sources: [{ pos: 'w1b', phase: 0, mag: 1 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
+  comment: 'Quarter-wave vertical of 10 mm copper tube, its base 5 cm above average ground (εr 13, 5 mS/m), fed against ' + n + ' radials of 10 m in 2 mm copper ' +
+    (buried ? 'buried 5 cm deep, joined to the feed by a 10 cm wire through the surface (w2). In the soil a radial is a lossy line on the soil wavelength (about 10 m here), not a resonant wire. ' : '5 cm above the ground. ') + comment });
 const gpRad = (a) => ({ x1: '0', y1: '0', z1: '0', x2: (9.9 * Math.cos(a)).toFixed(3), y2: (9.9 * Math.sin(a)).toFixed(3), z2: '-3.2', r: '1', seg: '-1' });
 const EXAMPLES = [
   { name: '3-element Yagi, 20 m', freq: 14.15, wires: [yagiEl(0, 10.75, 10), yagiEl(3.2, 10.15, 10), yagiEl(6.6, 9.62, 10)],
@@ -709,6 +740,12 @@ const EXAMPLES = [
   { name: 'Elevated ground plane, 40 m', freq: 7.1, wires: [{ x1: '0', y1: '0', z1: '0', x2: '0', y2: '0', z2: '10.1', r: '6', seg: '-1' },
       gpRad(0), gpRad(Math.PI / 2), gpRad(Math.PI), gpRad(3 * Math.PI / 2)],
     sources: [{ pos: 'w1b', phase: 0, mag: 1 }], loads: [], ground: { type: 2, height: 4, eps: 13, sigma: 0.005 }, material: 2, z0: 50, comment: 'Four sloping radials, feed 4 m up.' },
+  gmVert(4, false, 10.166, 'Resonant at 7.1 MHz: 38 ohm, SWR 1.32; -0.6 dBi at 26 degrees, 27 % of the input power radiated. Compare with the same vertical over four buried radials (16 %): with few radials it matters whether the radials are in the air or touch the soil. Radials lying in the grass behave like buried ones (N6LF measured this), so model those buried a centimetre or two (see the Help).'),
+  gmVert(16, false, 10.385, 'Resonant at 7.1 MHz: 36 ohm, SWR 1.38; -0.2 dBi at 26 degrees, 29 % radiated. Even with many radials only about 30 % reaches the sky: over average soil most of the loss is in the ground reflection far from the antenna, which no radial field reduces.'),
+  gmVert(60, false, 10.388, 'Resonant at 7.1 MHz: 35 ohm, SWR 1.42; -0.1 dBi at 26 degrees, 30 % radiated: little better than 16 radials.'),
+  gmVert(4, true, 9.981, 'Resonant at 7.1 MHz: 68 ohm, SWR 1.36; -2.9 dBi at 26.5 degrees, 16 % radiated: the soil around four buried radials takes a large share, which also raises the feed resistance. Each calculation takes a few seconds (Sommerfeld integrals for the soil).'),
+  gmVert(16, true, 10.054, 'Resonant at 7.1 MHz: 44 ohm, SWR 1.13; -0.8 dBi at 26.5 degrees, 26 % radiated. For jacketed radials set Insulation on the Calculate tab (1 mm PVC on wires 2-18): at 7 MHz it changes little.'),
+  gmVert(60, true, 10.165, 'Resonant at 7.1 MHz: 36 ohm, SWR 1.40; +0.1 dBi at 26.5 degrees, 32 % radiated: with this many radials buried radials do as well as radials 5 cm up: the more radials, the less it matters where they lie (the trend N6LF measured). The radials have 20 segments each instead of the automatic segmentation on the soil wavelength: about 4 s instead of 13 s per frequency, and within 1 ohm.', '20'),
   { name: 'Quad loop, 20 m', freq: 14.15, wires: [
       { x1: '0', y1: String(-qh), z1: '0', x2: '0', y2: String(qh), z2: '0', r: '1', seg: '-1' },
       { x1: '0', y1: String(qh), z1: '0', x2: '0', y2: String(qh), z2: String(q), r: '1', seg: '-1' },
@@ -1853,11 +1890,12 @@ function setEnd(w, k, p) { if (k === 0) { w.x1 = fm(p[0]); w.y1 = fm(p[1]); w.z1
 function endGroup(p) { const g = []; numWires().forEach((w, i) => { if (!w) return; if (same(w.a, p)) g.push([i, 0]); if (same(w.b, p)) g.push([i, 1]); }); return g; }
 
 /* undo */
-function snapshot() { return JSON.stringify({ w: S.model.wires, s: S.model.sources, l: S.model.loads, t: S.model.tls, o: S.model.objects }); }
+function snapshot() { return JSON.stringify({ w: S.model.wires, s: S.model.sources, l: S.model.loads, t: S.model.tls, o: S.model.objects, i: S.model.ins }); }
 function edButtons() { $('#edUndo').disabled = !ED.undo.length; $('#edRedo').disabled = !ED.redo.length; }
 function pushUndo(snap) { ED.undo.push(snap || snapshot()); if (ED.undo.length > 100) ED.undo.shift(); ED.redo = []; edButtons(); }
 function restore(str) {
   const o = JSON.parse(str); S.model.wires = o.w; S.model.sources = o.s; S.model.loads = o.l; S.model.tls = o.t || []; S.model.objects = o.o || [];
+  if (o.i) { S.model.ins = o.i; $('#iT').value = o.i.t || 0; $('#iEr').value = o.i.er; $('#iTd').value = o.i.tand; $('#iW').value = o.i.wires || ''; }
   if (ED.sel && !S.model.wires[ED.sel.wire]) ED.sel = null;
   ED.start = null; renderTables(); renderInspector(); changed(); edButtons();
 }
@@ -2126,6 +2164,47 @@ function feedPoint() {
   const p = ps.where === 'b' ? W.a : ps.where === 'e' ? W.b : v3.mul(v3.add(W.a, W.b), 0.5);
   return { p, len: v3.len(v3.sub(W.b, W.a)) };
 }
+/* Add radials: a fan of n straight radials from a hub, at a height of their own (joined to the hub by a vertical wire
+   when it differs); a negative height buries them. Insulated radials are added to the insulated wires. */
+function openRadials() {
+  const W = numWires(), sel = ED.sel && ED.sel.type === 'end' && W[ED.sel.wire] ? (ED.sel.end ? W[ED.sel.wire].b : W[ED.sel.wire].a) : null;
+  const hub = sel || (feedPoint() || { p: [0, 0, 0] }).p, r4 = v => String(+(+v).toFixed(4));
+  $('#rdX').value = r4(hub[0]); $('#rdY').value = r4(hub[1]); $('#rdZ').value = r4(hub[2]);
+  $('#rdErr').hidden = true; $('#radDlg').showModal(); $('#rdN').focus();
+}
+$('#radForm').addEventListener('submit', e => {
+  if (e.submitter && e.submitter.value === 'cancel') return;
+  e.preventDefault();
+  const err = msg => { $('#rdErr').textContent = msg; $('#rdErr').hidden = false; };
+  const lam = MM.lambdaOf(+S.model.freq || 14), num = id => parseFloat($(id).value);
+  const hx = num('#rdX'), hy = num('#rdY'), hz = num('#rdZ'), n = Math.round(num('#rdN')), L = MM.evalExpr($('#rdL').value, lam), z = num('#rdH'), a0 = num('#rdA'), d = num('#rdD');
+  if (![hx, hy, hz, z, a0].every(Number.isFinite)) return err('Enter a number for the hub, the radial height and the first angle.');
+  if (!(n >= 1 && n <= 128)) return err('Number: from 1 to 128 radials.');
+  if (!(L > 0)) return err('Length: a positive number of metres, or an expression with R such as R/4.');
+  if (!(d > 0 && d <= 200)) return err('Wire diameter: a number of millimetres, more than 0.');
+  const g = S.model.ground, H = g.type > 0 ? (+g.height || 0) : 0, zs = z + H;
+  if (zs < 0 && !(g.type === 2 && (g.nf || 'sommerfeld') === 'sommerfeld')) return err('Buried radials need Real ground with the Sommerfeld model (Calculate tab).');
+  if (g.type > 0 && zs > -0.01 && zs < 0.02) return err('Between 1 cm below and 2 cm above the ground a wire is too close to the surface to model: lay the radials at 0.02 m or more, or bury them 0.01 m or deeper.');
+  pushUndo();
+  const f = v => String(+v.toFixed(4)), r = f(d / 2), first = S.model.wires.length + 1;
+  if (Math.abs(z - hz) > 1e-6) S.model.wires.push({ x1: f(hx), y1: f(hy), z1: f(hz), x2: f(hx), y2: f(hy), z2: f(z), r, seg: '-1' });
+  for (let i = 0; i < n; i++) {
+    const a = (a0 + 360 * i / n) * Math.PI / 180;
+    S.model.wires.push({ x1: f(hx), y1: f(hy), z1: f(z), x2: f(hx + L * Math.cos(a)), y2: f(hy + L * Math.sin(a)), z2: f(z), r, seg: '-1' });
+  }
+  const last = S.model.wires.length;
+  if ($('#rdI').value === 'pvc') {
+    const ins = S.model.ins, range = first + '-' + last;
+    if (!(+ins.t > 0)) Object.assign(ins, { t: 1, er: 3.5, tand: 0.02, wires: range });
+    else if (String(ins.wires || '').trim() && !/^all$/i.test(String(ins.wires).trim())) ins.wires = String(ins.wires).trim() + ', ' + range;
+    $('#iT').value = ins.t; $('#iEr').value = ins.er; $('#iTd').value = ins.tand; $('#iW').value = ins.wires || '';
+  } else if (+S.model.ins.t > 0 && first > 1 && (!String(S.model.ins.wires || '').trim() || /^all$/i.test(String(S.model.ins.wires).trim()))) {
+    // every wire was insulated (an empty list means all): keep that for the old wires only, the new radials are bare
+    S.model.ins.wires = '1-' + (first - 1); $('#iW').value = S.model.ins.wires;
+  }
+  $('#radDlg').close('ok');
+  renderTables(); changed(); edFit();
+});
 function edReset() {
   ED.sel = null; ED.start = null; ED.hover = null; ED.drag = null; ED.undo = []; ED.redo = []; ED.offset = 0;
   ED.step = niceStep(MM.lambdaOf(+S.model.freq || 14) / 40);
@@ -2237,8 +2316,20 @@ function drawView() {
       c.restore();
     }
   }
-  // wires, coloured by current when the result matches the model
+  // wires, coloured by current when the result matches the model; over real ground the parts in the soil are dashed,
+  // in an earth colour when not coloured by current
   const fresh = S.last && !S.dirty && $('#showCur').checked;
+  const soilZ = S.model.ground.type === 2 ? -H : -Infinity, soilCol = 'hsl(30 45% 48%)';
+  let anySoil = false;
+  // a wire from a to b (table coordinates); the part below the surface dashed in the earth colour
+  const stroke = (a, b, col) => {
+    const pa = P(a), pb = P(b);
+    const below = p => p[2] < soilZ - 1e-6, ba = below(a), bb = below(b);
+    const seg = (p, q, dash) => { c.save(); if (dash) { anySoil = true; c.setLineDash([6, 4]); if (!col) c.strokeStyle = soilCol; } c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); c.restore(); };
+    if (ba === bb) { seg(pa, pb, ba); return; }
+    const t = (soilZ - a[2]) / (b[2] - a[2]), m = P(a.map((v, k) => v + t * (b[k] - v)));
+    seg(pa, m, ba); seg(m, pb, bb);
+  };
   if (fresh) {
     const hz = S.last.ground ? (+S.last.height || 0) : 0;
     let maxI = 0; S.last.segs.forEach(s => { maxI = Math.max(maxI, s[6]); });
@@ -2249,9 +2340,20 @@ function drawView() {
       c.strokeStyle = 'hsl(' + (215 - 205 * t) + ' 78% ' + L + ')'; c.lineWidth = 1.5 + 3 * t;
       c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
     }
+    // the parts in the soil: gaps cut along each whole wire (segments are too short to carry a dash pattern each)
+    c.save(); c.globalCompositeOperation = 'destination-out'; c.setLineDash([3, 5]); c.lineWidth = 7;
+    W.forEach(ww => {
+      if (!ww) return;
+      const lo = ww.a[2] < ww.b[2] ? ww.a : ww.b, hi = lo === ww.a ? ww.b : ww.a;
+      if (!(lo[2] < soilZ - 1e-6)) return;
+      anySoil = true;
+      const t = hi[2] < soilZ ? 1 : (soilZ - lo[2]) / (hi[2] - lo[2]), m = lo.map((v, k) => v + t * (hi[k] - v));
+      const p = P(lo), q = P(m); c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
+    });
+    c.restore();
   } else {
     c.strokeStyle = ink; c.lineWidth = 2;
-    W.forEach(ww => { if (!ww) return; const a = P(ww.a), b = P(ww.b); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); });
+    W.forEach(ww => { if (!ww) return; stroke(ww.a, ww.b, false); });
   }
   // hover and selection
   const hv = ED.hover;
@@ -2332,7 +2434,8 @@ function drawView() {
     ((S.model.tls || []).length ? '<span><i class="dash" style="border-color:var(--trace2)"></i>Transmission line</span>' : '') +
     ((S.model.objects || []).length ? '<span><i class="dash" style="border-color:var(--muted)"></i>House walls (not solved)</span><span>Metal roof: wire grid</span>' : '') +
     (fresh ? '<span>Wire colour: current, blue (low) to red (high)</span>' : '') +
-    (showGround ? '<span>Ground drawn ' + fmt(H, 1) + ' m below Z = 0 (add height)</span>' : '');
+    (showGround ? '<span>Ground drawn ' + fmt(H, 1) + ' m below Z = 0 (add height)</span>' : '') +
+    (anySoil ? '<span><i class="dash" style="border-color:hsl(30 45% 48%)"></i>Dashed: in the soil</span>' : '');
 }
 
 /* input */
@@ -2398,6 +2501,7 @@ function drawView() {
 
   $$('[data-mode]').forEach(b => { b.onclick = () => setMode(b.dataset.mode); });
   $('#edHouse').onclick = addHouse;
+  $('#edRadials').onclick = openRadials;
   $('#edUndo').onclick = undo; $('#edRedo').onclick = redo; $('#edFit').onclick = edFit;
   $('#edFeed').onclick = () => { const f = feedPoint(); if (f) centreOn(f.p, Math.max(4 * f.len, MM.lambdaOf(+S.model.freq || 14) / 50)); };
   $('#edPlane').onchange = e => { setPlane(e.target.value); drawView(); };
@@ -3186,7 +3290,7 @@ function exampleBand(n) {
   if (/^(6 m,|2 m,|70 cm,)/.test(n)) return 'VHF / UHF';
   if (/^(Inverted-L|Beverage)/.test(n)) return '160 m';
   if (/^Horizontal loop/.test(n)) return '80 m';
-  if (/^(Inverted V|Elevated ground plane|Coil-loaded|Delta loop|4-square)/.test(n)) return '40 m';
+  if (/^(Inverted V|Elevated ground plane|Ground-mounted vertical|Coil-loaded|Delta loop|4-square)/.test(n)) return '40 m';
   if (/^(3-element Yagi|Half-wave dipole|Quad loop|Moxon|Two-element|Magnetic loop)/.test(n)) return '20 m';
 
   return 'Multi-band HF';
@@ -3284,6 +3388,7 @@ function newModel(kind, name, freq, gtype, p) {
   const T = WMStart.TYPES[kind], b = WMStart.build(kind, Object.assign({ f: freq, ground: m.ground }, p));
   m.wires = b.wires; m.sources = b.sources; m.loads = b.loads || []; m.material = b.material;
   if (b.seg) m.seg = b.seg;
+  if (b.ins) m.ins = Object.assign({}, b.ins);
   if (!T.noWire) {
     const set = WMStart.settings(kind).map(st => st.label.replace(/ \(.*\)$/, '').toLowerCase() + ' ' + (st.options ? st.options.find(o => o[0] === p[st.id])[1].replace(/ \(.*\)$/, '').toLowerCase() : p[st.id] + (/\(m\)/.test(st.label) ? ' m' : /\(°\)/.test(st.label) ? '°' : /\(λ\)/.test(st.label) ? ' λ' : /%/.test(st.label) ? ' %' : '')));
     m.comment = T.label + ' from the New dialog at ' + freq + ' MHz over ' + ['free space', 'perfect ground', 'real ground'][gtype] + ': ' + set.concat([p.d + ' mm ' + MM.MATERIALS[p.mat].name.toLowerCase().replace(/ \(.*\)$/, '')]).join(', ') +
@@ -3309,8 +3414,8 @@ $('#newForm').addEventListener('submit', e => {
   e.preventDefault();
   const kind = $('#nStart').value, err = $('#nErr');
   let p; try { p = readNewSettings(); } catch (x) { err.textContent = x.message; err.hidden = false; return; }
-  // tuning takes up to a second: show it, and let the button repaint first
-  $('#nOk').disabled = true; $('#nOk').textContent = 'Tuning…';
+  // tuning takes up to a second (buried radials up to half a minute): show it, and let the button repaint first
+  $('#nOk').disabled = true; $('#nOk').textContent = kind === 'gvert' && p.rz < 0 ? 'Tuning (buried radials: up to half a minute)…' : 'Tuning…';
   setTimeout(() => {
     let m;
     try { m = newModel(kind, $('#nName').value.trim() || 'New antenna', newFreq(), +$('#nGround').value, p); }
@@ -3471,7 +3576,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.16.0', SW_DATE = '2026-12-06';
+const SW_VERSION = '1.17.0', SW_DATE = '2026-12-07';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

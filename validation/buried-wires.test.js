@@ -10,17 +10,24 @@ function model(type, z1, z2, height = 0, nf) {
   };
 }
 
+// wires in or through the soil are solved only over real ground with Sommerfeld (plans/buried-radials.md)
 for (const [name, antenna] of [
-  ['at the excluded lower contact boundary', model(2, -0.0001, 1)],
-  ['just outside the contact tolerance', model(2, -0.000101, 1)],
+  ['at the excluded lower contact boundary, complex image', model(2, -0.0001, 1, 0, 'complex')],
+  ['just outside the contact tolerance, complex image', model(2, -0.000101, 1, 0, 'complex')],
   ['wholly buried over perfect ground', model(1, -1, -1)],
-  ['crossing into real ground', model(2, 1, -1)],
+  ['crossing into real ground with the perfect mirror', model(2, 1, -1, 0, 'mininec')],
   ['crossing out of real ground after a height offset', model(2, 1, 3, -2, 'complex')]
 ]) {
   test(name, () => {
     assert.throws(() => MM.solve(antenna, 14), /Wire 1.*below ground.*unsupported/i);
   });
 }
+
+test('with Sommerfeld a wire through the surface is solved, but not one ending closer to it than its radius', () => {
+  const r = MM.solve(model(2, 1, -1), 14);
+  assert.ok(Number.isFinite(r.sources[0].R) && r.sources[0].R > 0);
+  for (const z of [-0.0001, -0.000101, -0.0009]) assert.throws(() => MM.solve(model(2, z, 1), 14), /Wire 1 ends .* below the ground surface, closer than its radius/);
+});
 
 for (const [name, antenna] of [
   ['touching just inside the negative contact tolerance', model(2, -0.000099, 1)],

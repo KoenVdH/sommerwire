@@ -129,11 +129,16 @@
     gvert: {
       group: 'Verticals', label: 'Ground-mounted vertical with radials',
       tune: true,
-      fields: [num('n', 'Number of radials', 16, 2, 64, 1), num('rlen', 'Radial length (λ)', 0.25, 0.02, 0.5)],
-      hint: 'A quarter-wave vertical at ground level, fed against radials lying on the ground (modelled 5 cm above it). With real ground the soil takes part of the power: a few radials lose a lot, 16 to 32 or more lose little. About 35–40 Ω with 16 quarter-wave radials; fewer or shorter radials lose more power in the soil and raise the impedance.',
+      fields: [num('n', 'Number of radials', 16, 2, 64, 1), num('rlen', 'Radial length (λ)', 0.25, 0.02, 0.5),
+        num('rz', 'Radial height (m, below 0: buried)', 0.05, -3, 30), sel('rins', 'Radial wire', 'bare', [['bare', 'Bare'], ['pvc', 'Insulated (1 mm PVC)']])],
+      hint: 'A quarter-wave vertical at ground level, fed 5 cm above the ground against radials at the height you set: 0.05 m or more raises them; below 0 buries them at that depth (for example −0.02), joined to the feed by a short wire through the surface. Radials lying in the grass behave like buried ones, so model those buried a centimetre or two; 5 cm up they are a different antenna, which loses much less with few radials. Buried radials need Real ground, each calculation takes a few seconds, and tuning up to half a minute. The soil takes part of the power: a few buried radials lose a lot, 16 to 32 or more lose little. At resonance about 35–45 Ω with 16 or more quarter-wave radials; fewer or shorter radials lose more power in the soil and raise the impedance.',
       build(p, t) {
-        const hub = [0, 0, 0.05];
-        return { wires: [W(hub, [0, 0, add(0.05, wl(0.25 * t))])].concat(radials(hub, p.n, wl(p.rlen), 0, 0)), src: 'w1b' };
+        // the feed at the radials; buried radials join a feed 5 cm up by a stub through the surface
+        const base = p.rz >= 0 ? p.rz : 0.05, hub = [0, 0, p.rz], stub = p.rz < 0 ? [W(hub, [0, 0, base])] : [];
+        const wires = [W([0, 0, base], [0, 0, add(base, wl(0.25 * t))])].concat(stub, radials(hub, p.n, wl(p.rlen), 0, 0));
+        // insulation on the radials (and the stub), not on the radiator
+        const ins = p.rins === 'pvc' ? { t: 1, er: 3.5, tand: 0.02, wires: '2-' + wires.length } : null;
+        return { wires, src: 'w1b', ins, buried: p.rz < 0 };
       }
     },
     invl: {
@@ -271,8 +276,15 @@
     return {
       wires: g.wires.map(w => ({ x1: v(w.p1[0]), y1: v(w.p1[1]), z1: v(w.p1[2]), x2: v(w.p2[0]), y2: v(w.p2[1]), z2: v(w.p2[2]), r: p._d / 2, seg: -1 })),
       sources: g.src ? [{ pos: g.src, phase: 0, mag: 1, ratio: 1 }] : [], loads: (g.loads || []).map(l => Object.assign({}, l)),
-      seg: TYPES[kind].seg || { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: p.mat | 0, ground
+      seg: TYPES[kind].seg || { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: p.mat | 0, ground,
+      ins: g.ins ? Object.assign({}, g.ins, { wires: insList(g.ins.wires, g.wires.length) }) : null
     };
+  }
+  // "2-17" -> [1, ..., 16] (wire indices from 0)
+  function insList(spec, n) {
+    const m = /^(\d+)-(\d+)$/.exec(spec); if (!m) return [];
+    const out = []; for (let k = +m[1]; k <= Math.min(+m[2], n); k++) out.push(k - 1);
+    return out;
   }
   // the lowest point of the design above the ground (m), to refuse one that would reach into it
   function lowest(kind, p, t, t0) {
@@ -375,16 +387,21 @@
     const ground = Object.assign({ type: 0, height: 0, eps: 13, sigma: 0.005, nf: 'sommerfeld' }, p0.ground || {});
     let t = 1, t0 = 1, tuned = false, coil = 0;
     if (!T.noWire) {
-      // never below the ground (the radials of a ground-mounted vertical lie 5 cm above it)
-      const lowNow = lowest(kind, p, 1, 1);
-      if (ground.type !== 0 && lowNow < 0.04) throw new Error('At ' + f + ' MHz part of this antenna would reach into the ground (its lowest point ' + r4(lowNow).toFixed(2) + ' m): raise it, or change the angle or slope.');
+      // never below the ground (the radials of a ground-mounted vertical lie 5 cm above it), unless the design buries
+      // them on purpose: then only over real ground with Sommerfeld, and not so close to the surface that thin-wire
+      // theory breaks down
+      const lowNow = lowest(kind, p, 1, 1), buried = !!layout(kind, p, 1, 1).buried;
+      if (buried) {
+        if (ground.type !== 2 || (ground.nf && ground.nf !== 'sommerfeld')) throw new Error('Buried radials need Real ground (with the Sommerfeld model on the Calculate tab): choose Real ground, or a radial height above 0.');
+        if (lowNow > -0.01) throw new Error('Buried radials need a depth of at least 1 cm (a radial height of −0.01 m or lower); between −1 cm and +4 cm a wire is too close to the surface to model.');
+      } else if (ground.type !== 0 && lowNow < 0.04) throw new Error('At ' + f + ' MHz part of this antenna would reach into the ground (its lowest point ' + r4(lowNow).toFixed(2) + ' m): raise it, or change the angle or slope.');
       if (kind === 'invl' && p.h - p.base > 0.25 * L) throw new Error('The vertical part is longer than a quarter wavelength (' + r4(0.25 * L) + ' m): lower the top of the vertical part.');
       // high above real ground the complex image agrees with Sommerfeld and is much faster to calculate
       const tg = ground.type === 2 && lowNow > 0.3 * L ? Object.assign({}, ground, { nf: 'complex' }) : ground;
       ({ t, t0, tuned, coil } = tune(kind, p, f, tg));
       if (coil) p._coil = Math.round(coil * 1e4) / 1e4;
       const low = lowest(kind, p, t, t0);
-      if (ground.type !== 0 && low < 0.04) throw new Error('At ' + f + ' MHz part of this antenna would reach into the ground: raise it, or change the angle or slope.');
+      if (!buried && ground.type !== 0 && low < 0.04) throw new Error('At ' + f + ' MHz part of this antenna would reach into the ground: raise it, or change the angle or slope.');
     }
     const g = layout(kind, p, t, t0);
     const wire = String(r4((+p0.d || 2) / 2));
@@ -393,7 +410,8 @@
       wires: g.wires.map(w => ({ x1: text(w.p1[0]), y1: text(w.p1[1]), z1: text(w.p1[2]), x2: text(w.p2[0]), y2: text(w.p2[1]), z2: text(w.p2[2]), r: wire, seg: '-1' })),
       sources: g.src ? [{ pos: g.src, phase: 0, mag: 1, ratio: T.ratio || 1 }] : [],
       loads: (g.loads || []).map(l => Object.assign({}, l)),
-      material: p.mat | 0, seg: T.seg ? Object.assign({}, T.seg) : undefined
+      material: p.mat | 0, seg: T.seg ? Object.assign({}, T.seg) : undefined,
+      ins: g.ins ? Object.assign({}, g.ins) : null
     };
   }
 

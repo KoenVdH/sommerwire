@@ -13,14 +13,15 @@ writes MMANA-GAL `.maa` files.
 
 Its distinguishing feature is the real-ground model: the impedance over lossy soil is solved with Sommerfeld
 integrals, as NEC-2 does, so radials a few centimetres above the ground, low dipoles and feed lines near the soil
-agree with NEC-2, ground loss included. That is where the name comes from.
+agree with NEC-2, ground loss included. That is where the name comes from. Since version 1.17 it also models wires in
+the soil and through its surface (buried radials, ground rods), which NEC-2, MININEC and MMANA-GAL cannot.
 
 Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opus 5.5 in November 2026, with reviews, contributions and ideas from **ON6URE Joeri Van Dooren** (RF.Guru). Free software under the MIT License (see [LICENSE](LICENSE)).
 
 ## Features
 
 - **Geometry** as editable tables (with expressions such as `R/4` or `33*F`) or drawn in a **3D editor** with snapping,
-  wire splitting, undo/redo and live recalculation while you drag.
+  wire splitting, undo/redo and live recalculation while you drag; wires in the soil are drawn dashed.
 - **Sources** with an optional ideal balun or unun (4:1, 49:1…), **loads** (series L–C or parallel L–C traps with coil and
   capacitor loss and coil self-capacitance, or R + jX) and **transmission lines** across feed gaps, like NEC's TL card, with
   velocity factor and cable loss, for example a coax centre line in a hexbeam.
@@ -30,6 +31,9 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Ground**: free space, perfect ground, or real ground with εr and conductivity. Impedance over real ground with
   **Sommerfeld integrals** (default), a complex image (fast approximation) or a perfect mirror (as MININEC/MMANA-GAL);
   far field with Fresnel reflection.
+- **Wires in the soil**: buried radials, radials lying on the ground, ground rods and buried counterpoises, bare or
+  insulated, over real ground with Sommerfeld; wires through the surface are split there automatically. An **Add
+  radials** tool in the 3D editor lays a fan of radials at any height or depth.
 - **Buildings**: a house beside the antenna with a metal roof as a wire grid, rain gutters and downpipes to earth.
 - **Far field**: azimuth and elevation plots, horizontal/vertical/total polarization, a rotatable 3D pattern.
 - **Antenna efficiency**: radiated share of the feed-point power, with the losses in wires, insulation, each load,
@@ -50,10 +54,11 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   elevation goals over several frequencies.
 - **Examples**: Yagi, a 20 m Yagi of telescoping tubes on a metal boom, dipoles, inverted V, ground plane, quad loop, loaded dipole, 80/40 m trap dipole, fan dipole, OCF dipole, G5RV, ZS6BKW, delta loop, horizontal loop, Moxon,
   two-element quad, spiderbeam-style tri-band wire Yagi, 14–30 MHz LPDA, 160 m inverted-L, 40 m 4-square, 20 m magnetic loop, 40/20 m trap vertical, 160 m Beverage, a G3TXQ 5-band hexbeam tuned per band,
-  an EFOC29 end-fed flat top, an EFHW-8010 end-fed half-wave for 80–10 m, the DX Commander vertical with 16 radials, and on VHF/UHF a 6 m 3-element Yagi, a 2 m ground plane and 5/8-wave vertical, and 6-element 2 m and 9-element 70 cm Yagis
+  an EFOC29 end-fed flat top, an EFHW-8010 end-fed half-wave for 80–10 m, the DX Commander vertical with 16 radials, a 40 m ground-mounted vertical with 4, 16 and 60 radials buried or 5 cm up, and on VHF/UHF a 6 m 3-element Yagi, a 2 m ground plane and 5/8-wave vertical, and 6-element 2 m and 9-element 70 cm Yagis
   on a mast.
 - **New designs** from 16 common types (dipoles, inverted V, OCF, end-fed half-wave and random wire, verticals, 5/8-wave, J-pole, inverted L,
-  loops, Yagi, Moxon, hexbeam, quad) with their height, wire and shape, tuned to resonance at the design frequency over the chosen ground.
+  loops, Yagi, Moxon, hexbeam, quad) with their height, wire and shape, tuned to resonance at the design frequency over the chosen ground;
+  the ground-mounted vertical with raised or buried, bare or insulated radials.
 - **Share links**: one button makes a link that opens your antenna, with its Calculate settings, for anyone. The
   model travels inside the link (after the `#`), so nothing is uploaded or stored.
 - A complete **Help** tab: how to use everything, the physics behind each model, sources, validation, limitations
@@ -82,8 +87,12 @@ Pages serving the repository root.
   (εc − 1)/(εc + 1), integrated with the same reduced kernel as the wires) and a smooth remainder from the Sommerfeld half-space
   integrals, tabulated once per frequency and interpolated during the matrix fill: the same organisation as NEC-2,
   with the formulas derived independently and written without numerical cancellation.
-- **Far field**: sum over all segments with Fresnel reflection; gain relative to input power, so wire, load and
-  ground losses lower it.
+- **Wires in the soil**: the same split for each pair of media (Kelvin images of a charge at the interface, and
+  Sommerfeld remainders tabulated soil to soil and, on a 3-D grid, soil to air), with a node at Z = 0 where a wire
+  crosses the surface and the two terms the mismatch of the static parts leaves there; segmentation on the soil
+  wavelength in the soil.
+- **Far field**: sum over all segments with Fresnel reflection, and for currents in the soil the wave transmitted
+  through the surface; gain relative to input power, so wire, load and ground losses lower it.
 
 The Help tab describes every model in detail, with references.
 
@@ -107,11 +116,25 @@ balance over perfect ground shows NEC-2 losing about 20 % of the input power the
 which points to NEC-2 but does not prove either result. These are comparisons between programs, not measurements.
 The decks, outputs and scripts are in [validation/nec2c](validation/nec2c).
 
+Wires in the soil have no NEC-2 counterpart and have not been compared with NEC-4 or measurements. They are checked
+against exact limits (soil equal to air gives free space; deep burial gives homogeneous soil), independence of how the
+field is split between static terms and Sommerfeld remainder (0.001–0.11 %), Dwight's ground-rod formula (two 1.5 m
+rods at 50 kHz: 234.5–235.9 Ω against 235.3 Ω), the far limit of the Sommerfeld field, the power balance over lossless
+soil (sky plus soil within 0.15 % of the input), and the trend N6LF measured:
+
+| 40 m vertical, 10 m radials, average soil | 4 radials | 16 radials | 60 radials |
+|---|---|---|---|
+| Buried 5 cm | 68 Ω, −2.9 dBi | 44 Ω, −0.8 dBi | 36 Ω, +0.1 dBi |
+| 5 cm above the ground | 38 Ω, −0.6 dBi | 36 Ω, −0.2 dBi | 35 Ω, −0.1 dBi |
+
+The tests are in [validation](validation) (`buried-*.test.js`, `medium.test.js`).
+
 ## Limitations
 
-Thin wires only; a wire touching the ground switches the impedance to the perfect mirror, and the gain is then
-approximate (marked ≈, and limited so the pattern never holds more power than the feed supplies); no buried wires, layered
-soil or ground wave; walls and other dielectrics apart from wire insulation are not modelled; baluns are ideal
+Thin wires only; a wire touching the ground switches the impedance to the perfect mirror unless it continues into
+the soil, and the gain is then approximate (marked ≈, and limited so the pattern never holds more power than the feed
+supplies); wires in the soil need real ground with Sommerfeld, take a few seconds per frequency and are not yet
+compared with NEC-4; no layered soil or ground wave; walls and other dielectrics apart from wire insulation are not modelled; baluns are ideal
 transformers; at most 2500 unknowns. The
 Help tab lists these and the open questions in full.
 

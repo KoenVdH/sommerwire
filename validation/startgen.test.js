@@ -80,3 +80,21 @@ test('a design that would reach into the ground is refused with a reason', () =>
 test('the balun ratios of the end-fed and off-centre designs are set on their source', () => {
   for (const [kind, n] of [['ocf', 4], ['efrw', 9], ['dipole', 1]]) assert.equal(S.build(kind, { f: 7.1, ground: { type: 0 } }).sources[0].ratio, n);
 });
+
+test('the ground-mounted vertical with buried, insulated radials: a stub through the surface, tuned, refused without Sommerfeld', () => {
+  const f = 7.1, m = S.build('gvert', { f, ground: real, n: 8, rz: -0.05, rins: 'pvc' });
+  assert.ok(m.tuned);
+  const lam = MM.lambdaOf(f), ev = v => MM.evalExpr(v, lam);
+  // radiator from 5 cm, a stub from the radials' hub at -5 cm up to it, then 8 radials at -5 cm, all but the radiator insulated
+  assert.equal(m.wires.length, 10);
+  assert.deepEqual([ev(m.wires[1].z1), ev(m.wires[1].z2)], [-0.05, 0.05]);
+  assert.ok(m.wires.slice(2).every(w => ev(w.z1) === -0.05 && ev(w.z2) === -0.05));
+  assert.deepEqual(m.ins, { t: 1, er: 3.5, tand: 0.02, wires: '2-10' });
+  const wires = m.wires.map(w => ({ x1: ev(w.x1), y1: ev(w.y1), z1: ev(w.z1), x2: ev(w.x2), y2: ev(w.y2), z2: ev(w.z2), r: ev(w.r) / 1000, seg: -1 }));
+  const s = MM.solve({ wires, sources: m.sources, loads: [], seg: { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: m.material, ground: real,
+    ins: { t: 1, er: 3.5, tand: 0.02, wires: [1, 2, 3, 4, 5, 6, 7, 8, 9] } }, f).sources[0];
+  assert.ok(Math.abs(s.Xant) < 2 && s.Rant > 40 && s.Rant < 80, s.Rant + ' ' + s.Xant);
+  for (const ground of [{ type: 0 }, { type: 1 }, Object.assign({}, real, { nf: 'complex' })])
+    assert.throws(() => S.build('gvert', { f, ground, n: 4, rz: -0.05 }), /Buried radials need Real ground/);
+  assert.throws(() => S.build('gvert', { f, ground: real, n: 4, rz: -0.005 }), /at least 1 cm/);
+});

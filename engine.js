@@ -77,7 +77,9 @@
     const k1 = csqrt(k1r, k1i);
     const fine = 0.05 / Math.sqrt(Math.hypot(er, ei));
     const km1r = k0 * k0 * (er - 1), km1i = -k0 * k0 * ei;            // k0^2 (eps_c - 1) = k1^2 - k0^2
-    return { k0, k1r, k1i, k1re: Math.abs(k1[0]), G, pec: mode === 'pec', fine, er, eim: -ei, ep1r: er + 1, ep1i: -ei, km1r, km1i };
+    const ed = er * er + ei * ei, td = dr * dr + di * di;
+    return { k0, k1r, k1i, k1re: Math.abs(k1[0]), k1im: Math.abs(k1[1]), G, pec: mode === 'pec', fine, er, eim: -ei, ep1r: er + 1, ep1i: -ei, km1r, km1i,
+      ier: er / ed, iei: ei / ed, taur: 2 * dr / td, taui: -2 * di / td };   // 1/eps_c and tau = 2/(eps_c + 1)
   }
 
   // integrand at real lam with given u0, weight w (includes dlam/dt); adds 5 complex values to acc.
@@ -131,58 +133,11 @@
     return best;
   }
 
-  // the five integrals at (rho, Z); returns Float64Array(10)
+  // the five integrals at (rho, Z); returns Float64Array(10). Integrated by pointG, which resolves the square root
+  // at lam = Re k1 (lossless or nearly lossless soil) and the spectrum up to 12 |k1| before the extrapolated tail;
+  // its own quadrature (until v1.16) was only 1e-4 to 3e-3 accurate over lossless soil and close to a lossy one.
   function point(c, rho, Z) {
-    const acc = new Float64Array(10), k0 = c.k0;
-    const quad = (a, b, n, fn) => { const g = gauss(n), h = (b - a) / 2, m = (a + b) / 2; for (let q = 0; q < n; q++) fn(m + h * g.x[q], h * g.w[q]); };
-    const osc = Math.max(1, Math.ceil(k0 * rho / 2));
-    // breakpoints graded toward the branch point lam = k0, where the reflection coefficients change over a
-    // width of about 1/|sqrt(eps_c)| in the substituted variable
-    const graded = (len, n) => {
-      const br = []; for (let s = 0; s <= n; s++) br.push(len * s / n);
-      let w = len / n; while (w > c.fine) { w /= 4; br.push(w); }
-      return [...new Set(br)].sort((x, y) => x - y);
-    };
-    // (i) 0..k0:  lam = k0 sin t,  u0 = j k0 cos t   (tau = pi/2 - t, graded toward tau = 0)
-    const b1 = graded(Math.PI / 2, 2 + osc);
-    for (let s = 0; s + 1 < b1.length; s++) quad(b1[s], b1[s + 1], 10, (tau, w) => {
-      const ct = Math.sin(tau); integrand(c, k0 * Math.cos(tau), 0, k0 * ct, w * k0 * ct, rho, Z, acc);
-    });
-    // (ii) k0..2k0:  lam = k0 cosh s,  u0 = k0 sinh s   (graded toward s = 0)
-    const b2 = graded(Math.acosh(2), 2 + osc);
-    for (let s = 0; s + 1 < b2.length; s++) quad(b2[s], b2[s + 1], 10, (t, w) => {
-      const sh = Math.sinh(t); integrand(c, k0 * Math.cosh(t), k0 * sh, 0, w * k0 * sh, rho, Z, acc);
-    });
-    // (iii) 2k0..lamB, breakpoints at Re k1
-    const lamB = Math.max(3 * k0, Math.min(1.5 * c.k1re, Z > 0 ? 45 / Z : Infinity));
-    const brk = [2 * k0]; if (c.k1re > 2 * k0 && c.k1re < lamB) brk.push(c.k1re); brk.push(lamB);
-    const step = Math.min(rho > 0 ? Math.PI / rho : Infinity, Z > 0 ? 2 / Z : Infinity, k0);
-    for (let b = 0; b + 1 < brk.length; b++) {
-      const a0 = brk[b], a1 = brk[b + 1], n = Math.max(1, Math.ceil((a1 - a0) / step));
-      for (let s = 0; s < n; s++) quad(a0 + (a1 - a0) * s / n, a0 + (a1 - a0) * (s + 1) / n, 10, (l, w) => integrand(c, l, Math.sqrt(l * l - k0 * k0), 0, w, rho, Z, acc));
-    }
-    // (iv) tail: partial sums over intervals, Wynn extrapolation when oscillating
-    const dl = Math.min(rho > 0 ? Math.PI / rho : Infinity, Z > 0 ? 3 / Z : Infinity);
-    const seq = Array.from({ length: 10 }, () => []);
-    const part = new Float64Array(10);
-    let a = lamB, prev = null, stable = 0;
-    for (let it = 0; it < 300; it++) {
-      quad(a, a + dl, 10, (l, w) => integrand(c, l, Math.sqrt(l * l - k0 * k0), 0, w, rho, Z, part));
-      a += dl;
-      for (let q = 0; q < 10; q++) seq[q].push(part[q]);
-      if (Math.exp(-a * Z) * a * a * a < 1e-14 * (1 + Math.abs(part[0]) + Math.abs(part[6]))) { prev = Array.from(part); break; }
-      if (it >= 4) {
-        const est = seq.map(s => wynn(s.slice(-14)));
-        if (prev) {
-          let d = 0, m = 0; for (let q = 0; q < 10; q++) { d = Math.max(d, Math.abs(est[q] - prev[q])); m = Math.max(m, Math.abs(est[q]) + Math.abs(acc[q])); }
-          stable = d < 1e-9 * m ? stable + 1 : 0;
-        }
-        prev = est;
-        if (stable >= 2) break;
-      }
-    }
-    for (let q = 0; q < 10; q++) acc[q] += prev ? prev[q] : part[q];
-    return acc;
+    return pointG(c, rho, Z, (l, ur, ui, w, acc) => integrand(c, l, ur, ui, w, rho, Z, acc), 10);
   }
 
   // field quantities [A1, A2, Hr, Hf] as 8 reals from the five integrals
@@ -199,7 +154,7 @@
    * away. Theta is uniform. Both directions use 4-point Lagrange interpolation with closed-form weights. */
   function table(c, Rmin, Rmax, thMax, opt) {
     opt = opt || {};
-    const dx = Math.log(opt.q || 1.12), Rc = 2 * Math.PI / c.k0 / (opt.nl || 24) / dx, nt = Math.max(3, opt.nt || 18);
+    const dx = Math.log(opt.q || 1.12), Rc = (opt.lam || 2 * Math.PI / c.k0) / (opt.nl || 24) / dx, nt = Math.max(3, opt.nt || 18);
     const xiOf = R => Math.log(R) + R / Rc;
     const x0 = xiOf(Rmin * 0.999) - dx, nr = Math.max(4, Math.ceil((xiOf(Rmax * 1.001) - x0) / dx) + 2);
     const th = Math.min(Math.PI / 2, thMax * 1.0001), dth = th / nt;
@@ -209,7 +164,7 @@
       const xi = x0 + i * dx;
       for (let it = 0; it < 50; it++) { const d = (Math.log(R) + R / Rc - xi) / (1 / R + 1 / Rc); R -= d; if (R <= 0) R = 1e-12; if (Math.abs(d) < 1e-14 * R) break; }
       for (let j = 0; j <= nt; j++) {
-        const t = j * dth, F = fields(c, point(c, R * Math.sin(t), R * Math.cos(t)));
+        const t = j * dth, F = opt.F ? opt.F(R * Math.sin(t), R * Math.cos(t)) : fields(c, point(c, R * Math.sin(t), R * Math.cos(t)));
         const cr = R * Math.cos(c.k0 * R), ci = R * Math.sin(c.k0 * R), o = (i * (nt + 1) + j) * 8;
         for (let m = 0; m < 4; m++) { T[o + 2 * m] = F[2 * m] * cr - F[2 * m + 1] * ci; T[o + 2 * m + 1] = F[2 * m] * ci + F[2 * m + 1] * cr; }
       }
@@ -239,7 +194,258 @@
     return { evalF, points: nr * NT, nr, nt };
   }
 
-  root.SOMM = { bj0, bj1, gauss, context, point, fields, wynn, table, integrand };
+  /* Buried wires (plans/buried-radials.md, phase 2). Normalisation as above: fields of a unit current element, times
+   * I dl / (4 pi j w eps0), with E = (k^2 Pi + grad div Pi) / eps of the observer's medium folded into the integrals.
+   * Shorthand: delta = u0 - u1, W = eps_c u0 + u1, q = 2 delta / ((eps_c + 1) W), tau = 2 / (eps_c + 1).
+   *
+   * Soil to soil (source and observer both below, Z = |z| + |z'|). The static part is the perfect-mirror image scaled
+   * by -Gamma (charge image +Gamma q, as a Kelvin image in the denser medium), with k1 and the charge over eps_c. The
+   * remainder has the same shape as in air, E = sz (A1 z + A2 rho) + (s.rho)(Hr rho - A2 z) + (s.phi) Hf phi, with
+   *   A1 = S1,  A2 = S2,  Hr = k1^2 S3 - eps_c S1 + eps_c S5,  Hf = k1^2 S3 - eps_c S5,
+   *   S1 = int -q/u1 e J0 lam^3,  S2 = int q e J1 lam^2,  S3 = int -(Rh + Gamma)/(eps_c u1) e J0 lam,
+   *   S5 = int -q/u1 e (J1/rho) lam^2,  e = e^{-u1 Z}.
+   *
+   * Soil to air (source at depth zs > 0, observer at height za > 0; air to soil follows by reciprocity). The static
+   * part is the source seen through the surface at its true position: kernel with k1, current factor 1, charge
+   * factor tau and no 1/eps_c (the potential of a charge in the soil seen from the air). With e = e^{-u0 za - u1 zs}
+   * and es = e^{-u1 (za + zs)} (the static part's own spectrum):
+   *   E = sz (X1 z + X2 rho) + (s.rho)(Hr rho - X6 z) + (s.phi) Hf phi,  Hr = k0^2 X3 - X4 + X5,  Hf = k0^2 X3 - X5,
+   *   X1 = int J0 [2 lam^3/W e - lam (k0^2/u1 + tau u1) es],   X2 = int J1 lam^2 [2 u0/W e - tau es],
+   *   X3 = int J0 lam [2/(u0 + u1) e - es/u1],   X4 = int J0 lam^3 [2/W e - tau/u1 es],
+   *   X5 = int (J1/rho) lam^2 [2/W e - tau/u1 es],  X6 = int J1 lam^2 [tau es - 2 u1/W e].
+   * All vanish for eps_c = 1. */
+  // principal square root without cancellation: for large lam, u1 = sqrt(lam^2 - k1^2) has an imaginary part far below
+  // the rounding of lam^2, which the cross integrands multiply by lam
+  function csqrtS(a, b) {
+    const m = Math.hypot(a, b);
+    if (a >= 0) { const r = Math.sqrt((m + a) / 2); return r > 0 ? [r, b / (2 * r)] : [0, 0]; }
+    let i = Math.sqrt((m - a) / 2); if (b < 0) i = -i;
+    return [b / (2 * i), i];
+  }
+  function soilParts(c, lam, u0r, u0i) {
+    const [u1r, u1i] = csqrtS(lam * lam - c.k1r, -c.k1i);
+    const sr = u0r + u1r, si = u0i + u1i, sd = sr * sr + si * si, isr = sr / sd, isi = -si / sd;     // 1/(u0 + u1)
+    const dr = c.km1r * isr - c.km1i * isi, di = c.km1r * isi + c.km1i * isr;                    // delta
+    const Wr = c.er * u0r - c.eim * u0i + u1r, Wi = c.er * u0i + c.eim * u0r + u1i, wd = Wr * Wr + Wi * Wi;
+    const ud = u1r * u1r + u1i * u1i;
+    return { u1r, u1i, isr, isi, dr, di, iWr: Wr / wd, iWi: -Wi / wd, iur: u1r / ud, iui: -u1i / ud };
+  }
+  function integSS(c, lam, u0r, u0i, w, rho, Z, acc) {
+    const p = soilParts(c, lam, u0r, u0i);
+    // q = 2 delta / ((eps_c + 1) W) = tau delta / W
+    const tdr = c.taur * p.dr - c.taui * p.di, tdi = c.taur * p.di + c.taui * p.dr;
+    const qr = tdr * p.iWr - tdi * p.iWi, qi = tdr * p.iWi + tdi * p.iWr;
+    const q1r = -(qr * p.iur - qi * p.iui), q1i = -(qr * p.iui + qi * p.iur);                     // -q/u1
+    const hr = p.dr * p.isr - p.di * p.isi + c.G[0], hi = p.dr * p.isi + p.di * p.isr + c.G[1];    // Rh + Gamma
+    const tr = hr * p.iur - hi * p.iui, ti = hr * p.iui + hi * p.iur;                             // (Rh + Gamma)/u1
+    const q3r = -(tr * c.ier - ti * c.iei), q3i = -(tr * c.iei + ti * c.ier);
+    const ea = Math.exp(-p.u1r * Z), er = ea * Math.cos(p.u1i * Z) * w, ei = -ea * Math.sin(p.u1i * Z) * w;
+    const x = lam * rho, J0 = bj0(x), J1 = bj1(x), J1r = rho > 1e-12 ? J1 / rho : lam / 2, l2 = lam * lam, l3 = l2 * lam;
+    let fr = q1r * er - q1i * ei, fi = q1r * ei + q1i * er, f = J0 * l3; acc[0] += fr * f; acc[1] += fi * f;
+    f = J1r * l2; acc[6] += fr * f; acc[7] += fi * f;
+    fr = qr * er - qi * ei; fi = qr * ei + qi * er; f = J1 * l2; acc[2] += fr * f; acc[3] += fi * f;
+    fr = q3r * er - q3i * ei; fi = q3r * ei + q3i * er; f = J0 * lam; acc[4] += fr * f; acc[5] += fi * f;
+  }
+  function fieldsSS(c, I) {
+    const cm = (ar, ai, br, bi) => [ar * br - ai * bi, ar * bi + ai * br];
+    const [k3r, k3i] = cm(c.k1r, c.k1i, I[4], I[5]), [e1r, e1i] = cm(c.er, c.eim, I[0], I[1]), [e5r, e5i] = cm(c.er, c.eim, I[6], I[7]);
+    return [I[0], I[1], I[2], I[3], k3r - e1r + e5r, k3i - e1i + e5i, k3r - e5r, k3i - e5i];
+  }
+  function integX(c, lam, u0r, u0i, w, rho, za, zs, acc, asy) {
+    const p = soilParts(c, lam, u0r, u0i);
+    const xa = Math.exp(-u0r * za - p.u1r * zs) * w, ph = -(u0i * za + p.u1i * zs), er = xa * Math.cos(ph), ei = xa * Math.sin(ph);
+    const H = za + zs, xs = Math.exp(-p.u1r * H) * w, ps = -p.u1i * H, sr = xs * Math.cos(ps), si = xs * Math.sin(ps);
+    const ar = 2 * (p.iWr * er - p.iWi * ei), ai = 2 * (p.iWr * ei + p.iWi * er);                 // 2 e / W
+    const bur = p.iur * sr - p.iui * si, bui = p.iur * si + p.iui * sr;                           // es / u1
+    const tsr = c.taur * sr - c.taui * si, tsi = c.taur * si + c.taui * sr;                       // tau es
+    const tbr = c.taur * bur - c.taui * bui, tbi = c.taur * bui + c.taui * bur;                   // tau es / u1
+    const x = lam * rho, J0 = bj0(x), J1 = bj1(x), J1r = rho > 1e-12 ? J1 / rho : lam / 2, l2 = lam * lam, l3 = l2 * lam, k2 = c.k0 * c.k0;
+    // X1
+    const tur = c.taur * p.u1r - c.taui * p.u1i, tui = c.taur * p.u1i + c.taui * p.u1r;           // tau u1
+    let vr = l3 * ar - lam * (k2 * bur + (tur * sr - tui * si)), vi = l3 * ai - lam * (k2 * bui + (tur * si + tui * sr));
+    acc[0] += J0 * vr; acc[1] += J0 * vi;
+    // X2
+    vr = u0r * ar - u0i * ai - tsr; vi = u0r * ai + u0i * ar - tsi; acc[2] += J1 * l2 * vr; acc[3] += J1 * l2 * vi;
+    // X3
+    vr = 2 * (p.isr * er - p.isi * ei) - bur; vi = 2 * (p.isr * ei + p.isi * er) - bui; acc[4] += J0 * lam * vr; acc[5] += J0 * lam * vi;
+    // X4, X5
+    vr = ar - tbr; vi = ai - tbi; acc[6] += J0 * l3 * vr; acc[7] += J0 * l3 * vi; acc[8] += J1r * l2 * vr; acc[9] += J1r * l2 * vi;
+    // X6
+    vr = tsr - (p.u1r * ar - p.u1i * ai); vi = tsi - (p.u1r * ai + p.u1i * ar); acc[10] += J1 * l2 * vr; acc[11] += J1 * l2 * vi;
+    if (asy) {
+      // minus the large-lam asymptote (asyX), which pointX adds back in closed form
+      const ex = Math.exp(-lam * H) * w, Ar = asy.ar * lam, Ai = asy.ai * lam;
+      const pr = (Ar + asy.br) * ex, pi = (Ai + asy.bi) * ex, qr = (Ar + asy.cr) * ex, qi = (Ai + asy.ci) * ex;
+      acc[0] -= J0 * pr; acc[1] -= J0 * pi; acc[2] -= J1 * pr; acc[3] -= J1 * pi;
+      acc[6] -= J0 * qr; acc[7] -= J0 * qi; acc[8] -= J1r * asy.ar * ex; acc[9] -= J1r * asy.ai * ex;
+      acc[10] += J1 * qr; acc[11] += J1 * qi;
+    }
+  }
+  /* For large lam the soil-to-air integrands tend to (from a series expansion in 1/lam)
+   *   X1 ~ J0 e^{-lam H} (a lam + bA),  X2 ~ J1 e^{-lam H} (a lam + bA),  X3 ~ 0,  X4 ~ J0 e^{-lam H} (a lam + bB),
+   *   X5 ~ (J1/rho) e^{-lam H} a,  X6 ~ -J1 e^{-lam H} (a lam + bB),
+   *   a = -k0^2 za (eps_c - 1)/(eps_c + 1),  P = k0^2 za (eps_c + 1) ((eps_c + 1) za + 2 eps_c zs),
+   *   bA = -k0^2 (eps_c - 1)(P - 4) / (4 (eps_c + 1)^2),  bB = -k0^2 (eps_c - 1)(P + 4 eps_c) / (4 (eps_c + 1)^2).
+   * The a lam term (from the different decay above and below the surface) grows until lam ~ 1/H, which the tail
+   * extrapolation cannot sum when H is much smaller than rho, so it is integrated in closed form:
+   *   int J0 e = 1/R,  int lam J0 e = H/R^3,  int J1 e = rho/(R (R + H)),  int lam J1 e = rho/R^3,  int (J1/rho) e = 1/(R (R + H)). */
+  function asyX(c, za, zs) {
+    const er = c.er, ei = c.eim, k2 = c.k0 * c.k0;
+    const cm = (ar, ai, br, bi) => [ar * br - ai * bi, ar * bi + ai * br];
+    const cd = (ar, ai, br, bi) => { const d = br * br + bi * bi; return [(ar * br + ai * bi) / d, (ai * br - ar * bi) / d]; };
+    const [g1r, g1i] = cd(er - 1, ei, er + 1, ei);                                       // (eps_c - 1)/(eps_c + 1)
+    const [P1r, P1i] = cm(er + 1, ei, (er + 1) * za + 2 * er * zs, ei * (za + 2 * zs));
+    const Pr = k2 * za * P1r, Pi = k2 * za * P1i;
+    const [q2r, q2i] = cd(g1r, g1i, er + 1, ei);                                         // (eps_c - 1)/(eps_c + 1)^2
+    const [bAr, bAi] = cm(q2r, q2i, Pr - 4, Pi), [bBr, bBi] = cm(q2r, q2i, Pr + 4 * er, Pi + 4 * ei);
+    return { ar: -k2 * za * g1r, ai: -k2 * za * g1i, br: -k2 * bAr / 4, bi: -k2 * bAi / 4, cr: -k2 * bBr / 4, ci: -k2 * bBi / 4 };
+  }
+  // [X1, X2, X6, Hr, Hf] as 10 reals
+  function fieldsX(c, I) {
+    const k2 = c.k0 * c.k0;
+    return [I[0], I[1], I[2], I[3], I[10], I[11], k2 * I[4] - I[6] + I[8], k2 * I[5] - I[7] + I[9], k2 * I[4] - I[8], k2 * I[5] - I[9]];
+  }
+
+  // point() for any integrand fn(lam, u0r, u0i, w, acc) with nOut reals; Z is the total distance the spectrum decays
+  // over. Breakpoints are also graded toward lam = Re k1, where 1/u1 peaks (sharply in soil with little loss).
+  function pointG(c, rho, Z, fn, nOut) {
+    const acc = new Float64Array(nOut), k0 = c.k0;
+    const quad = (a, b, n, f) => { const g = gauss(n), h = (b - a) / 2, m = (a + b) / 2; for (let q = 0; q < n; q++) f(m + h * g.x[q], h * g.w[q]); };
+    const osc = Math.max(1, Math.ceil(k0 * rho / 2));
+    const graded = (len, n) => {
+      const br = []; for (let s = 0; s <= n; s++) br.push(len * s / n);
+      let w = len / n; while (w > c.fine) { w /= 4; br.push(w); }
+      return br;
+    };
+    const sorted = br => [...new Set(br)].sort((x, y) => x - y);
+    const b1 = sorted(graded(Math.PI / 2, 2 + osc));
+    for (let s = 0; s + 1 < b1.length; s++) quad(b1[s], b1[s + 1], 10, (tau, w) => {
+      const ct = Math.sin(tau); fn(k0 * Math.cos(tau), 0, k0 * ct, w * k0 * ct, acc);
+    });
+    // Near lam = Re k1 the soil spectrum has 1/u1 = 1/sqrt(lam^2 - k1^2): an inverse square root in lossless soil, a
+    // narrow peak in soil with little loss. On both sides of it the variable v (lam, or s in region ii) is replaced by
+    // v = p -+ x^2, which removes the square root; geometric grading alone would leave an error of order sqrt(width).
+    const step = Math.min(rho > 0 ? Math.PI / rho : Infinity, Z > 0 ? 2 / Z : Infinity, k0);
+    const side = (p, D, sgn, n, g) => {
+      if (!(D > 0)) return;
+      const X = Math.sqrt(D), br = []; for (let s = 0; s <= n; s++) br.push(X * s / n);
+      for (let q = 1; q <= 3; q++) br.push(X / n / Math.pow(4, q));
+      const b = sorted(br);
+      for (let s = 0; s + 1 < b.length; s++) quad(b[s], b[s + 1], 10, (x, w) => g(p + sgn * x * x, w * 2 * x));
+    };
+    // k1 well inside region (ii) is handled there; near 2 k0 the boundary between (ii) and (iii) moves down to keep clear of it
+    const k1 = c.k1re, inII = k1 > k0 && k1 < 1.8 * k0;
+    const lamb = !inII && k1 >= 1.8 * k0 && k1 < 2.5 * k0 ? (k0 + k1) / 2 : 2 * k0, sb = Math.acosh(lamb / k0);
+    const g2 = (t, w) => { const sh = Math.sinh(t); fn(k0 * Math.cosh(t), k0 * sh, 0, w * k0 * sh, acc); };
+    const plain2 = top => { const b = sorted(graded(sb, 2 + osc).filter(x => x < top).concat([top])); for (let s = 0; s + 1 < b.length; s++) quad(b[s], b[s + 1], 10, g2); };
+    if (inII) {
+      const p2 = Math.acosh(k1 / k0), Dl = p2 / 2;
+      plain2(p2 - Dl); side(p2, Dl, -1, 4, g2); side(p2, sb - p2, 1, 4, g2);
+    } else plain2(sb);
+    let lamB = Math.max(3 * k0, Math.min(1.5 * c.k1re, Z > 0 ? 45 / Z : Infinity));
+    const g3 = (l, w) => fn(l, Math.sqrt(l * l - k0 * k0), 0, w, acc);
+    const plain3 = (a0, a1) => { const n = Math.max(1, Math.ceil((a1 - a0) / step)); for (let s = 0; s < n; s++) quad(a0 + (a1 - a0) * s / n, a0 + (a1 - a0) * (s + 1) / n, 10, g3); };
+    if (!inII && k1 > lamb && k1 < lamB) {
+      const Dr = Math.min(lamB - k1, k1 / 2);
+      side(k1, k1 - lamb, -1, Math.max(4, Math.ceil((k1 - lamb) / step)), g3); side(k1, Dr, 1, Math.max(4, Math.ceil(Dr / step)), g3);
+      if (k1 + Dr < lamB) plain3(k1 + Dr, lamB);
+    } else plain3(lamb, lamB);
+    // up to about 12 |k1| the integrand still changes on the scale of lam itself (u1 = sqrt(lam^2 - k1^2)); with a
+    // small rho the tail's first interval (pi / rho) would jump over that, so resolve it on a geometric grid first
+    const lamC = Math.min(Z > 0 ? 45 / Z : Infinity, 12 * Math.max(k0, Math.sqrt(Math.hypot(c.k1r, c.k1i))));
+    const stepC = Math.min(rho > 0 ? Math.PI / rho : Infinity, Z > 0 ? 2 / Z : Infinity);
+    while (lamB < lamC) {
+      const a0 = lamB, a1 = Math.min(lamC, lamB * 1.5), n = Math.max(1, Math.ceil((a1 - a0) / stepC));
+      for (let s = 0; s < n; s++) quad(a0 + (a1 - a0) * s / n, a0 + (a1 - a0) * (s + 1) / n, 10, (l, w) => fn(l, Math.sqrt(l * l - k0 * k0), 0, w, acc));
+      lamB = a1;
+    }
+    const dl = Math.min(rho > 0 ? Math.PI / rho : Infinity, Z > 0 ? 3 / Z : Infinity);
+    const seq = Array.from({ length: nOut }, () => []);
+    const part = new Float64Array(nOut);
+    let a = lamB, prev = null, stable = 0;
+    for (let it = 0; it < 300; it++) {
+      quad(a, a + dl, 10, (l, w) => fn(l, Math.sqrt(l * l - k0 * k0), 0, w, part));
+      a += dl;
+      let pm = 0; for (let q = 0; q < nOut; q++) { seq[q].push(part[q]); pm = Math.max(pm, Math.abs(part[q])); }
+      if (Math.exp(-a * Z) * a * a * a < 1e-14 * (1 + pm)) { prev = Array.from(part); break; }
+      if (it >= 4) {
+        const est = seq.map(s => wynn(s.slice(-14)));
+        if (prev) {
+          let d = 0, m = 0; for (let q = 0; q < nOut; q++) { d = Math.max(d, Math.abs(est[q] - prev[q])); m = Math.max(m, Math.abs(est[q]) + Math.abs(acc[q])); }
+          stable = d < 1e-9 * m ? stable + 1 : 0;
+        }
+        prev = est;
+        if (stable >= 2) break;
+      }
+    }
+    for (let q = 0; q < nOut; q++) acc[q] += prev ? prev[q] : part[q];
+    return acc;
+  }
+  const pointSS = (c, rho, Z) => pointG(c, rho, Z, (l, ur, ui, w, acc) => integSS(c, l, ur, ui, w, rho, Z, acc), 8);
+  function pointX(c, rho, za, zs) {
+    const asy = asyX(c, za, zs), out = pointG(c, rho, za + zs, (l, ur, ui, w, acc) => integX(c, l, ur, ui, w, rho, za, zs, acc, asy), 12);
+    const H = za + zs, R = Math.hypot(rho, H), iR = 1 / R, iR3 = iR * iR * iR, iRH = 1 / (R * (R + H));
+    out[0] += asy.ar * H * iR3 + asy.br * iR; out[1] += asy.ai * H * iR3 + asy.bi * iR;
+    out[2] += asy.ar * rho * iR3 + asy.br * rho * iRH; out[3] += asy.ai * rho * iR3 + asy.bi * rho * iRH;
+    out[6] += asy.ar * H * iR3 + asy.cr * iR; out[7] += asy.ai * H * iR3 + asy.ci * iR;
+    out[8] += asy.ar * iRH; out[9] += asy.ai * iRH;
+    out[10] -= asy.ar * rho * iR3 + asy.cr * rho * iRH; out[11] -= asy.ai * rho * iR3 + asy.ci * rho * iRH;
+    return out;
+  }
+
+  /* Table of the soil-to-air remainder: it depends on the height za and the depth zs separately, so the grid is 3-D,
+   * in R = sqrt(rho^2 + (za + zs)^2) (the true distance), theta = atan(rho / (za + zs)) and w = zs / m(za + zs),
+   * m(H) = H up to D, the deepest point of a wire, and D (1 + ln(H / D)) above (smooth at D: a sharp min(H, D) puts a
+   * kink in the grid along R that the interpolation does not follow). Far from the surface w is the depth scaled to
+   * about D, along which the field changes on the soil wavelength and decay length, so the grid in w follows |k1| D;
+   * close to the crossing of a wire (za + zs below D) it spans every ratio of height to depth. Stored as R e^{j k0 R} F like the 2-D tables, 4-point Lagrange in
+   * all three directions. */
+  function table3(c, Rmin, Rmax, thMax, Dmax, opt) {
+    opt = opt || {};
+    const dx = Math.log(opt.q || 1.12), Rc = (opt.lam || 2 * Math.PI / c.k0) / (opt.nl || 24) / dx, nt = Math.max(3, opt.nt || 18);
+    const xiOf = R => Math.log(R) + R / Rc;
+    const x0 = xiOf(Rmin * 0.999) - dx, nr = Math.max(4, Math.ceil((xiOf(Rmax * 1.001) - x0) / dx) + 2);
+    const th = Math.min(Math.PI / 2, thMax * 1.0001), dth = th / nt;
+    const D = Math.max(Dmax, 1e-6), nz = Math.max(4, Math.min(40, opt.nz || Math.ceil(Math.hypot(c.k1r, c.k1i) ** 0.5 * D / 0.25) + 3));
+    const dz = 1 / nz, z0 = 0, sm = H => (H <= D ? H : D * (1 + Math.log(H / D)));
+    const NT = nt + 1, NZ = nz + 1, NC = 10;
+    const T = new Float64Array(nr * NT * NZ * NC);
+    let R = Rmin;
+    for (let i = 0; i < nr; i++) {
+      const xi = x0 + i * dx;
+      for (let it = 0; it < 50; it++) { const d = (Math.log(R) + R / Rc - xi) / (1 / R + 1 / Rc); R -= d; if (R <= 0) R = 1e-12; if (Math.abs(d) < 1e-14 * R) break; }
+      const cr = R * Math.cos(c.k0 * R), ci = R * Math.sin(c.k0 * R);
+      for (let j = 0; j < NT; j++) {
+        const t = j * dth, rho = R * Math.sin(t), H = R * Math.cos(t);
+        for (let l = 0; l < NZ; l++) {
+          const zs = l * dz * sm(H), F = fieldsX(c, pointX(c, rho, H - zs, zs)), o = ((i * NT + j) * NZ + l) * NC;
+          for (let m = 0; m < 5; m++) { T[o + 2 * m] = F[2 * m] * cr - F[2 * m + 1] * ci; T[o + 2 * m + 1] = F[2 * m] * ci + F[2 * m + 1] * cr; }
+        }
+      }
+    }
+    const k0 = c.k0;
+    const w4 = (u, w) => { w[0] = -u * (u - 1) * (u - 2) / 6; w[1] = (u + 1) * (u - 1) * (u - 2) / 2; w[2] = -(u + 1) * u * (u - 2) / 2; w[3] = (u + 1) * u * (u - 1) / 6; };
+    const wR = new Float64Array(4), wT = new Float64Array(4), wZ = new Float64Array(4), a = new Float64Array(NC);
+    function evalF(rho, za, zs, out) {
+      const H = za + zs, R = Math.sqrt(rho * rho + H * H), t = Math.atan2(rho, H), zeta = H > 0 ? zs / sm(H) : 0.5;
+      const fx = (Math.log(R) + R / Rc - x0) / dx; let i0 = Math.floor(fx) - 1; if (i0 < 0) i0 = 0; else if (i0 > nr - 4) i0 = nr - 4;
+      const ft = t / dth; let j0 = Math.floor(ft) - 1; if (j0 < 0) j0 = 0; else if (j0 > nt - 3) j0 = nt - 3;
+      const fz = (zeta - z0) / dz; let l0 = Math.floor(fz) - 1; if (l0 < 0) l0 = 0; else if (l0 > nz - 3) l0 = nz - 3;
+      w4(fx - i0 - 1, wR); w4(ft - j0 - 1, wT); w4(fz - l0 - 1, wZ);
+      a.fill(0);
+      for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) {
+        const wpq = wR[p] * wT[q];
+        let o = (((i0 + p) * NT + j0 + q) * NZ + l0) * NC;
+        for (let r = 0; r < 4; r++, o += NC) { const w = wpq * wZ[r]; for (let m = 0; m < NC; m++) a[m] += w * T[o + m]; }
+      }
+      const cr = Math.cos(k0 * R) / R, ci = -Math.sin(k0 * R) / R;
+      for (let m = 0; m < 5; m++) { out[2 * m] = a[2 * m] * cr - a[2 * m + 1] * ci; out[2 * m + 1] = a[2 * m] * ci + a[2 * m + 1] * cr; }
+      return out;
+    }
+    return { evalF, points: nr * NT * NZ, nr, nt, nz };
+  }
+
+  root.SOMM = { bj0, bj1, gauss, context, point, fields, wynn, table, integrand, integSS, integX, fieldsSS, fieldsX, pointG, pointSS, pointX, table3 };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
 
 (function (root) {
@@ -359,6 +565,12 @@
     const warnings = [];
     // in a medium, segments follow its shorter wavelength (and decay length): lambda / |sqrt(eps_c)|
     const med = mediumOf(model, lambda), segLambda = med ? lambda / Math.max(1, Math.hypot(med.nr, med.ni)) : lambda;
+    // wires in the soil likewise follow the soil wavelength; a wire through the surface gets a node at z = 0, and its
+    // parts above and below are segmented each on its own wavelength. With wires in the soil a node on the surface is
+    // an ordinary junction between the two media, not a ground connection.
+    const inSoil = hasGround && soilModel(model);
+    let soilLambda = lambda;
+    if (inSoil) { const sm = mediumOf({ medium: soilOf(g, lambda) }, lambda); if (sm) soilLambda = lambda / Math.max(1, Math.hypot(sm.nr, sm.ni)); }
 
     const centerWires = new Set();
     (model.sources || []).concat(model.loads || []).forEach(s => {
@@ -373,7 +585,7 @@
       let id = nodeMap.get(key);
       if (id === undefined) {
         id = nodes.length;
-        nodes.push({ p: p.slice(), inc: [], ground: hasGround && Math.abs(p[2]) < GROUND_CONTACT_TOL });
+        nodes.push({ p: p.slice(), inc: [], ground: hasGround && !inSoil && Math.abs(p[2]) < GROUND_CONTACT_TOL });
         nodeMap.set(key, id);
       }
       return id;
@@ -383,17 +595,35 @@
     const wireSegs = [];
     model.wires.forEach((w, wi) => {
       const A = [w.x1, w.y1, w.z1 + H], B = [w.x2, w.y2, w.z2 + H];
+      // with wires in the soil, an end on the surface (within the contact tolerance) is put exactly on it
+      if (inSoil) { if (Math.abs(A[2]) < GROUND_CONTACT_TOL) A[2] = 0; if (Math.abs(B[2]) < GROUND_CONTACT_TOL) B[2] = 0; }
       const L = len(sub(B, A));
       const a = Math.abs(w.r);
       wireSegs.push([]);
       if (!(L > 0) || !(a > 0)) { if (!(L > 0)) warnings.push('Wire ' + (wi + 1) + ' has zero length.'); return; }
-      if (hasGround && (A[2] < -GROUND_CONTACT_TOL || B[2] < -GROUND_CONTACT_TOL)) warnings.push('Wire ' + (wi + 1) + ' goes below ground.');
-      const lens = segmentLengths(L, w.seg | 0, segLambda, segCfg, a, centerWires.has(wi));
+      if (hasGround && !inSoil && (A[2] < -GROUND_CONTACT_TOL || B[2] < -GROUND_CONTACT_TOL)) warnings.push('Wire ' + (wi + 1) + ' goes below ground.');
+      let lens;
+      const cross = inSoil && ((A[2] <= -GROUND_CONTACT_TOL && B[2] >= GROUND_CONTACT_TOL) || (B[2] <= -GROUND_CONTACT_TOL && A[2] >= GROUND_CONTACT_TOL));
+      if (!cross) lens = segmentLengths(L, w.seg | 0, inSoil && A[2] + B[2] < 0 ? soilLambda : segLambda, segCfg, a, centerWires.has(wi));
+      else {
+        // pieces between the ends, the crossing point and (for a source or load at the centre) the centre
+        const t0 = L * A[2] / (A[2] - B[2]), cuts = [0, t0, L];
+        if (centerWires.has(wi) && Math.abs(L / 2 - t0) > 1e-6 * L) cuts.push(L / 2);
+        cuts.sort((x, y) => x - y);
+        const mode = w.seg | 0;
+        lens = [];
+        for (let k = 0; k + 1 < cuts.length; k++) {
+          const Lp = cuts[k + 1] - cuts[k], zm = A[2] + (B[2] - A[2]) * (cuts[k] + cuts[k + 1]) / 2 / L;
+          const m = mode > 0 ? Math.max(1, Math.round(mode * Lp / L)) : mode;
+          lens.push(...segmentLengths(Lp, m, zm < 0 ? soilLambda : segLambda, segCfg, a, false));
+        }
+      }
       const u = scl(sub(B, A), 1 / L);
       let t = 0, prev = nodeId(A);
       lens.forEach((dl, k) => {
         t += dl;
         const pt = k === lens.length - 1 ? B : add(A, scl(u, t));
+        if (cross && k < lens.length - 1 && Math.abs(pt[2]) < 1e-9 * L) pt[2] = 0;
         const nx = nodeId(pt);
         const si = segs.length;
         segs.push({ n0: prev, n1: nx, len: dl, dir: u, a, wire: wi });
@@ -544,6 +774,10 @@
     let [nr, ni] = csqrtE(er, ei); if (ni > 0) ni = -ni;
     const d = er * er + ei * ei;
     return { er, ei, nr, ni, ir: er / d, ii: -ei / d };
+  }
+  // the soil of real ground as a medium { eps, sigma } (the defaults the ground models use)
+  function soilOf(g, lambda) {
+    return { eps: +g.eps || 13, sigma: Number.isFinite(+g.sigma) && g.sigma !== '' && g.sigma !== undefined ? +g.sigma : 0.005 };
   }
   function csqrtE(a, b) {
     const m = Math.hypot(a, b);
@@ -741,6 +975,125 @@
     }
   }
 
+  /* The Sommerfeld remainder with wires in the soil: as sommerfeldFill, with one table per pair of media.
+   *   air-air:   the existing table in (rho, z + z');
+   *   soil-soil: SOMM.integSS in (rho, |z| + |z'|), its R grid on the soil wavelength;
+   *   crossing:  SOMM.table3 in (rho, height, depth), always evaluated with the soil half as the source and the air
+   *              half as the observer (reciprocity gives the other order, as G is symmetric).
+   * Every table stores R e^{jk0R} F with R the distance to the image point (or the true distance for the crossing). */
+  function sommerfeldFillBuried(mesh, sctx, k, pre, Zr, Zi, xk0) {
+    const { halves, bases } = mesh, Hn = halves.length, N = bases.length;
+    const used = new Uint8Array(Hn);
+    bases.forEach(b => [b.a, b.b].forEach(pp => { if (pp) used[pp.half] = 1; }));
+    const list = []; for (let h = 0; h < Hn; h++) if (used[h]) list.push(h);
+    const idx = new Int32Array(Hn).fill(-1); list.forEach((h, i) => { idx[h] = i; });
+    const soil = h => halves[h].mid[2] < 0;
+    // extents per medium (heights for air, depths for soil)
+    const ext = () => ({ z0: Infinity, z1: 0, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
+    const eA = ext(), eS = ext(), eAll = ext();
+    list.forEach(h => [halves[h].p0, halves[h].p1].forEach(p => {
+      const z = Math.abs(p[2]);
+      for (const e of [soil(h) ? eS : eA, eAll]) {
+        e.z0 = Math.min(e.z0, z); e.z1 = Math.max(e.z1, z);
+        e.x0 = Math.min(e.x0, p[0]); e.x1 = Math.max(e.x1, p[0]); e.y0 = Math.min(e.y0, p[1]); e.y1 = Math.max(e.y1, p[1]);
+      }
+    }));
+    const rhoOf = e => Math.hypot(e.x1 - e.x0, e.y1 - e.y0);
+    const hasA = eA.z1 > 0, hasS = eS.z1 > 0;
+    const m1 = Math.hypot(sctx.k1r, sctx.k1i), lamS = 2 * Math.PI / Math.sqrt((m1 + sctx.k1r) / 2), kS = 2 * Math.PI / lamS;
+    // The soil tables are coarser than the air table: their grids follow the soil wavelength and |k1| R in theta, and
+    // at that spacing the feed impedance is already stable to 1e-5 (twice as fine in every direction changes it less
+    // than 0.001 ohm for wires 2 cm from the surface in wet soil at 14 MHz and for buried radials at 3.6 MHz).
+    const ntS = R => Math.max(12, Math.min(48, Math.ceil(m1 ** 0.5 * R))), q = 1.15, nl = 16;
+    let tA = null, tS = null, tX = null, pts = 0;
+    if (hasA) {
+      const Rmin = Math.max(2 * eA.z0, 1e-4), rho = rhoOf(eA);
+      tA = SOMM.table(sctx, Rmin, Math.hypot(rho, 2 * eA.z1) + 1e-6, Math.max(0.2, Math.atan2(rho, Rmin))); pts += tA.points;
+    }
+    if (hasS) {
+      const Rmin = Math.max(2 * eS.z0, 1e-4), rho = rhoOf(eS), Rmax = Math.hypot(rho, 2 * eS.z1) + 1e-6;
+      tS = SOMM.table(sctx, Rmin, Rmax, Math.max(0.2, Math.atan2(rho, Rmin)),
+        { F: (r, Z) => SOMM.fieldsSS(sctx, SOMM.pointSS(sctx, r, Z)), lam: Math.min(lamS, 2 * Math.PI / k), nt: ntS(Rmax), q, nl });
+      pts += tS.points;
+    }
+    if (hasA && hasS) {
+      const Hmin = Math.max(eA.z0 + eS.z0, 1e-4), rho = rhoOf(eAll), Rmax = Math.hypot(rho, eA.z1 + eS.z1) + 1e-6;
+      tX = SOMM.table3(sctx, Hmin, Rmax, Math.max(0.2, Math.atan2(rho, Hmin)), eS.z1, { lam: Math.min(lamS, 2 * Math.PI / k), nt: ntS(Rmax), q, nl });
+      pts += tX.points;
+    }
+    mesh.sommPoints = pts;
+    const M = list.length, Gr = new Float64Array(M * M), Gi = new Float64Array(M * M);
+    const F = new Float64Array(10);
+    const GQ = { 1: { x: [0], w: [2] } }; [2, 3, 4, 6].forEach(n => { GQ[n] = SOMM.gauss(n); });
+    // t . E at r from a unit element (direction s[3..5]) at s[0..2]; kind 0 air-air, 1 soil-soil, 2 soil source to air observer
+    const field = (kind, r, s, t, out) => {
+      const dx = r[0] - s[0], dy = r[1] - s[1], rho = Math.hypot(dx, dy);
+      let x6r, x6i, hr0, hi0, hfr, hfi;
+      if (kind === 2) { tX.evalF(rho, r[2], -s[2], F); x6r = F[4]; x6i = F[5]; hr0 = F[6]; hi0 = F[7]; hfr = F[8]; hfi = F[9]; }
+      else { (kind === 0 ? tA : tS).evalF(rho, Math.abs(r[2] + s[2]), F); x6r = F[2]; x6i = F[3]; hr0 = F[4]; hi0 = F[5]; hfr = F[6]; hfi = F[7]; }
+      let cx = 1, cy = 0; if (rho > 1e-9) { cx = dx / rho; cy = dy / rho; }
+      const u = s[3], v = s[4], w = s[5];
+      const sr = u * cx + v * cy, sf = -u * cy + v * cx, tr = t[0] * cx + t[1] * cy, tf = -t[0] * cy + t[1] * cx, tz = t[2];
+      const a1 = w * tz, a2 = w * tr, a6 = -sr * tz, hr = sr * tr, hf = sf * tf;
+      out[0] += a1 * F[0] + a2 * F[2] + a6 * x6r + hr * hr0 + hf * hfr;
+      out[1] += a1 * F[1] + a2 * F[3] + a6 * x6i + hr * hi0 + hf * hfi;
+      // validation option crossStatic 'k0': the static soil-to-air term then has k0, so its remainder gains the difference
+      if (xk0 && kind === 2) { const d1 = dipX(r, s, t, kr1, ki1), d0 = dipX(r, s, t, k, 0); out[0] += d1[0] - d0[0]; out[1] += d1[1] - d0[1]; }
+    };
+    const m1x = Math.hypot(sctx.k1r, sctx.k1i), kr1 = Math.sqrt((m1x + sctx.k1r) / 2), ki1 = -Math.sqrt(Math.max(0, (m1x - sctx.k1r) / 2));
+    // t . (k0^2 s g + tau grad grad g . s) at r from a unit element at s[0..2] along s[3..5], g = e^{-jkR}/R, k = kr + j ki
+    function dipX(r, s, t, kr, ki) {
+      const dx = r[0] - s[0], dy = r[1] - s[1], dz = r[2] - s[2], R = Math.hypot(dx, dy, dz), ux = dx / R, uy = dy / R, uz = dz / R;
+      const e = Math.exp(ki * R), er = e * Math.cos(kr * R), ei = -e * Math.sin(kr * R), R3 = R * R * R;
+      const jr = -ki * R, ji = kr * R, k2r = (kr * kr - ki * ki) * R * R, k2i = 2 * kr * ki * R * R;      // jkR, (kR)^2
+      const ar = 3 + 3 * jr - k2r, ai = 3 * ji - k2i, br = 1 + jr, bi = ji;
+      const ts = s[3] * t[0] + s[4] * t[1] + s[5] * t[2], tu = t[0] * ux + t[1] * uy + t[2] * uz, su = s[3] * ux + s[4] * uy + s[5] * uz;
+      const cr = (ar * tu * su - br * ts) / R3, ci = (ai * tu * su - bi * ts) / R3;                    // times e^{-jkR}
+      const gr = cr * er - ci * ei, gi = cr * ei + ci * er;
+      return [k * k * ts * er / R + sctx.taur * gr - sctx.taui * gi, k * k * ts * ei / R + sctx.taur * gi + sctx.taui * gr];
+    }
+    const acc = new Float64Array(2), sp = new Float64Array(6), rp = [0, 0, 0];
+    for (let a = 0; a < M; a++) {
+      for (let b = a; b < M; b++) {
+        let hi = halves[list[a]], hj = halves[list[b]];
+        const sa = soil(list[a]), sb = soil(list[b]);
+        let kind = 0, dist;
+        if (sa && sb) kind = 1;
+        else if (sa !== sb) { kind = 2; if (sa) { const x = hi; hi = hj; hj = x; } }   // hi: air observer, hj: soil source
+        const mi = hi.mid, mj = hj.mid, ui = hi.seg.dir, uj = hj.seg.dir;
+        dist = kind === 2 ? Math.hypot(mi[0] - mj[0], mi[1] - mj[1], mi[2] - mj[2]) : Math.hypot(mi[0] - mj[0], mi[1] - mj[1], mi[2] + mj[2]);
+        const L = Math.max(hi.len, hj.len);
+        const nq = dist > 4 * L ? 1 : dist > 2 * L ? 2 : dist > 1 * L ? 3 : dist > 0.5 * L ? 4 : 6;
+        const g = GQ[nq];
+        acc[0] = 0; acc[1] = 0;
+        sp[3] = uj[0]; sp[4] = uj[1]; sp[5] = uj[2];
+        for (let p = 0; p < nq; p++) {
+          const tp = (1 + g.x[p]) / 2, wp = g.w[p] / 2 * hi.len;
+          rp[0] = hi.p0[0] + (hi.p1[0] - hi.p0[0]) * tp; rp[1] = hi.p0[1] + (hi.p1[1] - hi.p0[1]) * tp; rp[2] = hi.p0[2] + (hi.p1[2] - hi.p0[2]) * tp;
+          for (let q = 0; q < nq; q++) {
+            const tq = (1 + g.x[q]) / 2, wq = g.w[q] / 2 * hj.len;
+            sp[0] = hj.p0[0] + (hj.p1[0] - hj.p0[0]) * tq; sp[1] = hj.p0[1] + (hj.p1[1] - hj.p0[1]) * tq; sp[2] = hj.p0[2] + (hj.p1[2] - hj.p0[2]) * tq;
+            const a0 = acc[0], a1 = acc[1];
+            field(kind, rp, sp, ui, acc);
+            acc[0] = a0 + (acc[0] - a0) * wp * wq; acc[1] = a1 + (acc[1] - a1) * wp * wq;
+          }
+        }
+        Gr[a * M + b] = Gr[b * M + a] = acc[0]; Gi[a * M + b] = Gi[b * M + a] = acc[1];
+      }
+    }
+    const c = pre / k, pI = new Int32Array(2 * N).fill(-1), pS = new Float64Array(2 * N);
+    bases.forEach((b, n) => [b.a, b.b].forEach((x, q) => { if (x) { pI[2 * n + q] = idx[x.half]; pS[2 * n + q] = Math.sign(dot(x.d, halves[x.half].seg.dir)); } }));
+    for (let m = 0; m < N; m++) for (let qa = 0; qa < 2; qa++) {
+      const oa = pI[2 * m + qa]; if (oa < 0) continue;
+      const sa = pS[2 * m + qa] * c, row = m * N, oM = oa * M;
+      for (let n = 0; n < N; n++) for (let qb = 0; qb < 2; qb++) {
+        const ob = pI[2 * n + qb]; if (ob < 0) continue;
+        const o = oM + ob, w = sa * pS[2 * n + qb];
+        Zr[row + n] -= w * Gi[o]; Zi[row + n] += w * Gr[o];
+      }
+    }
+  }
+
   /* If a model has more unknowns than the solver allows, long passive wires (longer than one wavelength,
    * carrying no source, load or transmission line, such as a mast or a long boom) are cut into coarser
    * segments, longest first: first lambda/20, then lambda/10. Their current usually varies slowly, so this
@@ -849,12 +1202,43 @@
     return out;
   }
 
+  /* Wires below the ground surface. Wholly buried wires are solved over real ground with the Sommerfeld model
+   * (buried-wire integrals, plans/buried-radials.md phase 2). Wires crossing the surface, and wires touching it while
+   * others are buried, come in phase 3; every other ground model refuses buried wires. */
+  function sommGround(g) { return g && g.type === 2 && (g.nf === undefined || g.nf === '' || g.nf === 'sommerfeld'); }
+  // a model with wires in the soil: real ground and any wire end below the surface
+  function soilModel(model) {
+    const g = model.ground; if (!g || g.type !== 2) return false;
+    const h = +g.height || 0;
+    return (model.wires || []).some(w => w.z1 + h <= -GROUND_CONTACT_TOL || w.z2 + h <= -GROUND_CONTACT_TOL);
+  }
   function checkGroundGeometry(model) {
     if (!model.ground || !(model.ground.type > 0)) return;
-    const height = +model.ground.height || 0;
-    const buried = model.wires.findIndex(w =>
-      w.z1 + height <= -GROUND_CONTACT_TOL || w.z2 + height <= -GROUND_CONTACT_TOL);
-    if (buried !== -1) throw new Error('Wire ' + (buried + 1) + ' extends below ground after the height offset. Buried wires and wires crossing the ground plane beyond the contact tolerance are unsupported.');
+    const height = +model.ground.height || 0, g = model.ground, T = GROUND_CONTACT_TOL;
+    const z = v => v + height, below = v => z(v) <= -T, onSurf = v => Math.abs(z(v)) < T;
+    const i = model.wires.findIndex(w => below(w.z1) || below(w.z2));
+    if (i === -1) return;
+    if (!sommGround(g)) {
+      if (below(model.wires[i].z1) && below(model.wires[i].z2)) throw new Error('Wire ' + (i + 1) + ' lies below ground after the height offset. Wires in the soil are solved only over real ground with the Sommerfeld model for the impedance; with this ground model they are unsupported.');
+      throw new Error('Wire ' + (i + 1) + ' extends below ground after the height offset. Wires in or through the soil are solved only over real ground with the Sommerfeld model for the impedance; with this ground model they are unsupported.');
+    }
+    // With wires in the soil, a point on the surface must join wires on both sides of it: thin-wire theory cannot put
+    // a wire in the surface itself, or end one there (it would need the perfect mirror, which cannot be mixed in).
+    const key = (x, y) => Math.round(x / 1e-5) + ',' + Math.round(y / 1e-5);
+    const sides = new Map(), seen = (x, y, side, i) => { const k = key(x, y); if (!sides.has(k)) sides.set(k, { air: false, soil: false, wire: i }); sides.get(k)[side] = true; };
+    model.wires.forEach((w, i) => {
+      // an end off the surface but closer to it than the wire's radius: the wire would cut through the surface there
+      const r = Math.abs(+w.r) || 0;
+      for (const v of [w.z1, w.z2]) if (!onSurf(v) && Math.abs(z(v)) < r) throw new Error('Wire ' + (i + 1) + ' ends ' + +(Math.abs(z(v)) * 1000).toPrecision(2) + ' mm ' + (z(v) < 0 ? 'below' : 'above') + ' the ground surface, closer than its radius (' + +(r * 1000).toPrecision(3) + ' mm), while the model has wires in the soil. Put that end on the surface (to join a wire on the other side) or move it at least a radius away.');
+      if (onSurf(w.z1) && onSurf(w.z2)) throw new Error('Wire ' + (i + 1) + ' lies in the ground surface. A thin wire cannot run in the surface itself: raise it a little above the ground or bury it a little (a few millimetres to centimetres; the closer to the surface, the finer the segments it needs).');
+      const ends = [[w.x1, w.y1, w.z1], [w.x2, w.y2, w.z2]];
+      ends.forEach((e, k) => { if (onSurf(e[2])) { const o = ends[1 - k]; seen(e[0], e[1], z(o[2]) > 0 ? 'air' : 'soil', i); } });
+      if ((below(w.z1) && z(w.z2) >= T) || (below(w.z2) && z(w.z1) >= T)) {
+        const t = z(w.z1) / (z(w.z1) - z(w.z2)), x = w.x1 + (w.x2 - w.x1) * t, y = w.y1 + (w.y2 - w.y1) * t;
+        seen(x, y, 'air', i); seen(x, y, 'soil', i);
+      }
+    });
+    for (const v of sides.values()) if (!(v.air && v.soil)) throw new Error('Wire ' + (v.wire + 1) + ' ends on the ground surface ' + (v.air ? 'from above' : 'from below') + ' while the model has wires in the soil. ' + (v.air ? 'A wire standing on the ground needs a connection into the soil: continue it below the surface (a ground rod or buried radials joined to it), or raise it a little.' : 'Bury it a little deeper, or continue it above the surface.'));
   }
 
   /* ---------- boom correction ----------
@@ -1006,6 +1390,11 @@
     const noImage = wantComplex && !cdepth;
     const allPec = earthed.size > 0;
     const somm = wantSomm && !allPec;
+    // wires in the soil (checkGroundGeometry allows them only with Sommerfeld, wholly below and with nothing touching)
+    const buried = somm && segs.some(sg => sg.mid[2] < 0);
+    // validation only (validation/buried-cross.test.js): the static soil-to-air term with k0 instead of k1, its difference
+    // moved into the remainder; the result must not depend on this choice
+    const xk0 = !!(buried && opts && opts.crossStatic === 'k0');
     // Sommerfeld ground: quasi-static image (perfect-mirror geometry scaled by Gamma) plus the tabulated remainder
     let gR = 1, gI = 0, sctx = null;
     if (somm) {
@@ -1033,16 +1422,19 @@
     let insQ = null;
     {
       const ins = model.ins;
-      if (ins && +ins.t > 0 && +ins.er >= 1 && (med || ins.mode !== 'series')) {
+      if (ins && +ins.t > 0 && +ins.er >= 1 && (med || buried || ins.mode !== 'series')) {
         const er = +ins.er, td = +ins.tand > 0 ? +ins.tand : 0, dd = er * (1 + td * td);
         // 1/eps_ins = (1 + j td) / dd;  eps_out / eps_ins
         const oR = med ? med.er : 1, oI = med ? med.ei : 0, qR = (oR - oI * td) / dd, qI = (oR * td + oI) / dd;
         const set = Array.isArray(ins.wires) ? new Set(ins.wires) : null;
         const dr = new Float64Array(S), di = new Float64Array(S), lnba = new Float64Array(S);
+        // a buried segment has the soil outside its sheath
+        const sR = buried ? (sctx.er - sctx.eim * td) / dd : 0, sI = buried ? (sctx.er * td + sctx.eim) / dd : 0;
         segs.forEach((sg, q) => {
           if (set && !set.has(sg.wire)) return;
           const l = Math.log((sg.a + ins.t / 1000) / sg.a); lnba[q] = l;
-          dr[q] = 2 * (qR - 1) * l; di[q] = 2 * qI * l;
+          const soil = buried && sg.mid[2] < 0;
+          dr[q] = 2 * ((soil ? sR : qR) - 1) * l; di[q] = 2 * (soil ? sI : qI) * l;
         });
         insQ = { dr, di, lnba, imInv: td / dd };
       }
@@ -1083,7 +1475,9 @@
 
     const Zr = new Float64Array(N * N), Zi = new Float64Array(N * N);
     const pre = ETA / (4 * Math.PI);
-    for (let m = 0; m < N; m++) {
+    if (buried) fillBuried();
+    // (with buried wires, fillBuried has done this part)
+    for (let m = 0, mEnd = buried ? 0 : N; m < mEnd; m++) {
       const bm = bases[m];
       halfRow(bm.node);
       const t = add(scl(bm.a.d, segs[bm.a.seg].len / 2), bm.b ? scl(bm.b.d, segs[bm.b.seg].len / 2) : [0, 0, 0]);
@@ -1119,7 +1513,132 @@
       }
     }
 
-    if (somm) sommerfeldFill(mesh, sctx, k, pre, Zr, Zi);
+    if (somm) (buried ? sommerfeldFillBuried : sommerfeldFill)(mesh, sctx, k, pre, Zr, Zi, xk0);
+
+    /* Free-space and quasi-static parts with wires in the soil. Per pair of media (observer, source):
+     *   air-air:   kernel k0, plus the perfect-mirror image times Gamma (as without buried wires);
+     *   soil-soil: kernel k1, plus the mirror image times -Gamma, every charge term over eps_c;
+     *   crossing:  kernel k1 at the true position, charge times tau = 2/(eps_c + 1), no image.
+     * The vector potential keeps k0 in front (mu0 everywhere). The Sommerfeld remainders are added by
+     * sommerfeldFillBuried, in field form over pairs of half segments, each half in one medium.
+     * A basis at a node on the surface has one half in the air and one in the soil. Its test path then runs in both
+     * media, and each part takes the static terms of its own medium (the remainder of that medium completes exactly
+     * those): the vector potential at the node is taken per half, t_air . A_air + t_soil . A_soil, and the scalar part
+     * is [phi_soil(mid_b) - phi_soil(node)] + [phi_air(node) - phi_air(mid_a)]. The static potentials of the two media
+     * differ at the node (k0 with the image above, k1 with tau below; only the full fields match across the surface),
+     * so this jump has to be kept: without it the potential difference along the path would be off by it.
+     * The same holds the other way round for a basis at such a node as a source. Its air half and its soil half each end
+     * in a point charge at the node; the two cancel in the full fields (which the remainders carry), but their static
+     * stand-ins do not: seen from the soil both give tau e^{-jk1R}/R, seen from the air the air half gives
+     * e^{-jk0R}/R - Gamma e^{-jk0R'}/R' = tau e^{-jk0R}/R (R' = R on the surface) and the soil half tau e^{-jk1R}/R. So such
+     * a source adds the potential of a point charge at its node, D(R) = tau (e^{-jk0R} - e^{-jk1R})/R, seen from the
+     * air only. It is the transpose of the jump (which is D integrated over the air charges), and keeps Z reciprocal. */
+    function fillBuried() {
+      const soilN = nodes.map(nd => nd.p[2] < 0), soilS = segs.map(sg => sg.mid[2] < 0);
+      const m1 = Math.hypot(sctx.k1r, sctx.k1i);
+      const kr1 = Math.sqrt((m1 + sctx.k1r) / 2), ki1 = -Math.sqrt(Math.max(0, (m1 - sctx.k1r) / 2));      // k1, Im < 0
+      const mulAt = (v, o, cr, ci) => { const a = v[o], b = v[o + 1]; v[o] = a * cr - b * ci; v[o + 1] = a * ci + b * cr; };
+      const ier = sctx.ier, iei = sctx.iei, sgr = -gR * ier + gI * iei, sgi = -gR * iei - gI * ier;      // -Gamma / eps_c
+      const hCache = new Map();
+      // all half pieces seen from node ni by an observer in medium o (true: soil); [direct, image with its factor]
+      const halfRowB = (ni, o) => {
+        const key = 2 * ni + (o ? 1 : 0);
+        let e = hCache.get(key); if (e) return e;
+        const hD = new Float64Array(Hn * 2), hI = new Float64Array(Hn * 2);
+        const r = nodes[ni].p;
+        for (let hh = 0; hh < Hn; hh++) {
+          const hv = halves[hh], a = hv.seg.a, s = soilS[hh >> 1];
+          if (o !== s) { if (xk0) psi(r, hv.p0, hv.p1, a, k, hD, 2 * hh); else psiC(r, hv.p0, hv.p1, a, kr1, ki1, hD, 2 * hh); hI[2 * hh] = 0; hI[2 * hh + 1] = 0; }
+          else if (!o) { psi(r, hv.p0, hv.p1, a, k, hD, 2 * hh); psi(r, halfM0[hh], halfM1[hh], a, k, hI, 2 * hh); mulAt(hI, 2 * hh, gR, gI); }
+          else { psiC(r, hv.p0, hv.p1, a, kr1, ki1, hD, 2 * hh); psiC(r, halfM0[hh], halfM1[hh], a, kr1, ki1, hI, 2 * hh); mulAt(hI, 2 * hh, -gR, -gI); }
+        }
+        e = [hD, hI]; hCache.set(key, e);
+        if (hCache.size > 4) hCache.delete(hCache.keys().next().value);
+        return e;
+      };
+      const cache = new Map();
+      // all segment charges seen from point pi (a node, or nNodes + segment for its midpoint) by an observer in medium
+      // o (default: the medium of the point)
+      const fullRowB = (pi, oo) => {
+        const o = oo === undefined ? (pi < nNodes ? soilN[pi] : soilS[pi - nNodes]) : oo, key = 2 * pi + (o ? 1 : 0);
+        let e = cache.get(key); if (e) return e;
+        const r = pt(pi), own = pi - nNodes;
+        const row = new Float64Array(S * 2), rowI = new Float64Array(S * 2);
+        for (let q = 0; q < S; q++) {
+          const sg = segs[q], s = soilS[q];
+          if (o !== s) { if (xk0) psi(r, sg.p0, sg.p1, sg.a, k, row, 2 * q); else psiC(r, sg.p0, sg.p1, sg.a, kr1, ki1, row, 2 * q); mulAt(row, 2 * q, sctx.taur, sctx.taui); continue; }
+          if (!o) {
+            psi(r, sg.p0, sg.p1, sg.a, k, row, 2 * q);
+            if (insQ && q === own) { row[2 * q] += insQ.dr[q]; row[2 * q + 1] += insQ.di[q]; }
+            psi(r, segM0[q], segM1[q], sg.a, k, rowI, 2 * q); mulAt(rowI, 2 * q, gR, gI);
+          } else {
+            psiC(r, sg.p0, sg.p1, sg.a, kr1, ki1, row, 2 * q);
+            if (insQ && q === own) { row[2 * q] += insQ.dr[q]; row[2 * q + 1] += insQ.di[q]; }
+            mulAt(row, 2 * q, ier, iei);
+            psiC(r, segM0[q], segM1[q], sg.a, kr1, ki1, rowI, 2 * q); mulAt(rowI, 2 * q, sgr, sgi);
+          }
+        }
+        e = [row, rowI]; cache.set(key, e);
+        if (cache.size > 8) cache.delete(cache.keys().next().value);
+        return e;
+      };
+      const zero = new Float64Array(S * 2);
+      for (let m = 0; m < N; m++) {
+        const bm = bases[m];
+        const oa = soilS[bm.a.seg], ob = bm.b ? soilS[bm.b.seg] : oa, crossing = oa !== ob;
+        const ta = scl(bm.a.d, segs[bm.a.seg].len / 2), tb = bm.b ? scl(bm.b.d, segs[bm.b.seg].len / 2) : [0, 0, 0];
+        // per medium: its part of the test vector and the half rows seen from the node by an observer in it
+        const parts = crossing ? [[ta, ...halfRowB(bm.node, oa)], [tb, ...halfRowB(bm.node, ob)]] : [[add(ta, tb), ...halfRowB(bm.node, oa)]];
+        const [FA, FAi] = fullRowB(nNodes + bm.a.seg);
+        const [FB, FBi] = fullRowB(bm.b ? nNodes + bm.b.seg : bm.node);
+        // the jump of the static potential at the node: phi_a(node) - phi_b(node)
+        const [JA, JAi] = crossing ? fullRowB(bm.node, oa) : [zero, zero], [JB, JBi] = crossing ? fullRowB(bm.node, ob) : [zero, zero];
+        const row = m * N;
+        for (let n = 0; n < N; n++) {
+          let ar = 0, ai = 0, sr = 0, si = 0;
+          for (let q = 0; q < 2; q++) {
+            const hh = bH[2 * n + q]; if (hh < 0) continue;
+            const od = 6 * n + 3 * q, dx = bD[od], dy = bD[od + 1], dz = bD[od + 2];
+            // direct current, and the image current (-Jx, -Jy, Jz) with its factor already in hI
+            for (const [t, hD, hI] of parts) {
+              const td = t[0] * dx + t[1] * dy + t[2] * dz, ti = -t[0] * dx - t[1] * dy + t[2] * dz;
+              ar += td * hD[2 * hh] + ti * hI[2 * hh]; ai += td * hD[2 * hh + 1] + ti * hI[2 * hh + 1];
+            }
+            // charges, the image charge negated
+            const s2 = 2 * bS[2 * n + q], c = bC[2 * n + q];
+            sr += c * (FB[s2] - FA[s2] - FBi[s2] + FAi[s2] + JA[s2] - JB[s2] - JAi[s2] + JBi[s2]);
+            si += c * (FB[s2 + 1] - FA[s2 + 1] - FBi[s2 + 1] + FAi[s2 + 1] + JA[s2 + 1] - JB[s2 + 1] - JAi[s2 + 1] + JBi[s2 + 1]);
+          }
+          Zr[row + n] = pre * (-k * ai + si / k); Zi[row + n] = pre * (k * ar - sr / k);
+        }
+      }
+      // crossing sources: the static potential of the uncancelled node charge, seen from the air (see above)
+      const cross = [];
+      bases.forEach((b, n) => {
+        if (!b.b || soilS[b.a.seg] === soilS[b.b.seg]) return;
+        const air = soilS[b.a.seg] ? b.b : b.a, kap = -Math.sign(air.c);      // +1 if the air half's current flows into the node
+        cross.push({ n, p: nodes[b.node].p, a: segs[air.seg].a, kap });
+      });
+      if (!cross.length) return;
+      const tr = sctx.taur, ti = sctx.taui;
+      const D = (r, x) => {      // kap D(R) with R from the node, the wire radius added
+        const R = Math.sqrt((r[0] - x.p[0]) ** 2 + (r[1] - x.p[1]) ** 2 + (r[2] - x.p[2]) ** 2 + x.a * x.a);
+        const e1 = Math.exp(ki1 * R), dr = (Math.cos(k * R) - e1 * Math.cos(kr1 * R)) / R, di = (-Math.sin(k * R) + e1 * Math.sin(kr1 * R)) / R;
+        return [x.kap * (tr * dr - ti * di), x.kap * (tr * di + ti * dr)];
+      };
+      for (let m = 0; m < N; m++) {
+        const bm = bases[m];
+        const oa = soilS[bm.a.seg], ob = bm.b ? soilS[bm.b.seg] : oa, pN = nodes[bm.node].p;
+        const pA = segs[bm.a.seg].mid, pB = bm.b ? segs[bm.b.seg].mid : pN;
+        for (const x of cross) {
+          // [phi_b(B) - phi_b(node)] + [phi_a(node) - phi_a(A)], with phi zero for an observer in the soil
+          let sr = 0, si = 0;
+          if (ob === xk0) { const u = D(pB, x), v = D(pN, x); sr += u[0] - v[0]; si += u[1] - v[1]; }
+          if (oa === xk0) { const u = D(pN, x), v = D(pA, x); sr += u[0] - v[0]; si += u[1] - v[1]; }
+          Zr[m * N + x.n] += pre * si / k; Zi[m * N + x.n] -= pre * sr / k;
+        }
+      }
+    }
 
     // conductor loss (skin effect) on shared halves
     let hMap = null;
@@ -1385,17 +1904,29 @@
 
     // Directions are evaluated a ring of equal elevation at a time: around a ring the height term of every phase,
     // k z sin(el), and the ground reflection coefficients stay the same, so they are worked out once per ring.
+    // Currents in the soil (real ground, z < 0) reach the sky through the surface. By reciprocity their far field is
+    // the plane wave from that direction transmitted into the soil, at the element: with q = sqrt(eps_c - cos^2 el)
+    // its phase below the surface is e^{j k q z} (decaying with depth), the horizontal field is the TE transmission
+    // Th = 2 sin el / (sin el + q) and the TM field is A (q rho - cos el z) with A = 2 sin el / (eps_c sin el + q)
+    // (tangential E and normal D continuous). There is no reflected wave in the soil.
+    const soilH = new Uint8Array(n);
+    let anySoil = false;
+    if (g.type === 2) for (let i = 0; i < n; i++) if (Z[i] < 0) { soilH[i] = 1; anySoil = true; }
     const CZ = new Float64Array(n), SZ = new Float64Array(n);
-    let ringE = NaN, ce = 1, se = 0, rvr = 0, rvi = 0, rhr = 0, rhi = 0;
+    let ringE = NaN, ce = 1, se = 0, rvr = 0, rvi = 0, rhr = 0, rhi = 0, qr = 0, qi = 0, tar = 0, tai = 0, thr = 0, thi = 0;
     function setRing(elDeg) {
       if (elDeg === ringE) return;
       ringE = elDeg;
       const e = elDeg * Math.PI / 180; ce = Math.cos(e); se = Math.sin(e);
-      for (let i = 0; i < n; i++) { const b = k * se * Z[i]; CZ[i] = Math.cos(b); SZ[i] = Math.sin(b); }
       if (g.type === 2) {
-        const [qr, qi] = sqrtC(epsC[0] - ce * ce, epsC[1]);
+        [qr, qi] = sqrtC(epsC[0] - ce * ce, epsC[1]);
         [rvr, rvi] = divC(epsC[0] * se - qr, epsC[1] * se - qi, epsC[0] * se + qr, epsC[1] * se + qi);
         [rhr, rhi] = divC(se - qr, -qi, se + qr, qi);
+        if (anySoil) { [tar, tai] = divC(2 * se, 0, epsC[0] * se + qr, epsC[1] * se + qi); [thr, thi] = divC(2 * se, 0, se + qr, qi); }
+      }
+      for (let i = 0; i < n; i++) {
+        if (soilH[i]) { const b = k * qr * Z[i], a = Math.exp(-k * qi * Z[i]); CZ[i] = a * Math.cos(b); SZ[i] = a * Math.sin(b); }
+        else { const b = k * se * Z[i]; CZ[i] = Math.cos(b); SZ[i] = Math.sin(b); }
       }
     }
     // gains at azimuth azDeg on the current ring, linear (relative to isotropic), written into out: {tot, v, h}
@@ -1403,12 +1934,21 @@
       const a = azDeg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), kx = k * ce * ca, ky = k * ce * sa;
       const t0 = se * ca, t1 = se * sa, t2 = -ce, p0 = -sa, p1 = ca;
       let dtr = 0, dti = 0, dpr = 0, dpi = 0, itr = 0, iti = 0, ipr = 0, ipi = 0;
+      // soil sums: horizontal current along rho, vertical current, and along phi, each with its transmitted phase
+      let srr = 0, sri = 0, szr = 0, szi = 0, spr = 0, spi = 0;
       const img = g.type > 0;
       for (let i = 0; i < n; i++) {
         const q = kx * X[i] + ky * Y[i], c0 = Math.cos(q), s0 = Math.sin(q), cz = CZ[i], sz = SZ[i];
         // direct wave: phase q + kz sin(el)
         const c = c0 * cz - s0 * sz, s = s0 * cz + c0 * sz;
         const jxr = Jr[0][i], jyr = Jr[1][i], jzr = Jr[2][i], jxi = Ji[0][i], jyi = Ji[1][i], jzi = Ji[2][i];
+        if (soilH[i]) {
+          const ur = jxr * ca + jyr * sa, ui = jxi * ca + jyi * sa, wr = jxr * p0 + jyr * p1, wi = jxi * p0 + jyi * p1;
+          srr += ur * c - ui * s; sri += ur * s + ui * c;
+          szr += jzr * c - jzi * s; szi += jzr * s + jzi * c;
+          spr += wr * c - wi * s; spi += wr * s + wi * c;
+          continue;
+        }
         const hr = jxr * t0 + jyr * t1, hi = jxi * t0 + jyi * t1, vr = jzr * t2, vi = jzi * t2;
         const atr = hr + vr, ati = hi + vi;
         const apr = jxr * p0 + jyr * p1, api = jxi * p0 + jyi * p1;
@@ -1427,6 +1967,12 @@
         dtr += rvr * itr - rvi * iti; dti += rvr * iti + rvi * itr;
         // horizontal: -Rh * image
         dpr += -(rhr * ipr - rhi * ipi); dpi += -(rhr * ipi + rhi * ipr);
+        if (anySoil) {
+          // theta: A (q S_rho - cos(el) S_z); phi: Th S_phi
+          const xr = qr * srr - qi * sri - ce * szr, xi = qr * sri + qi * srr - ce * szi;
+          dtr += tar * xr - tai * xi; dti += tar * xi + tai * xr;
+          dpr += thr * spr - thi * spi; dpi += thr * spi + thi * spr;
+        }
       }
       const f = 4 * Math.PI * K / Pin * scale;
       out.v = f * (dtr * dtr + dti * dti); out.h = f * (dpr * dpr + dpi * dpi); out.tot = out.v + out.h;
