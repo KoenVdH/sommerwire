@@ -116,7 +116,12 @@ balance over perfect ground shows NEC-2 losing about 20 % of the input power the
 which points to NEC-2 but does not prove either result. These are comparisons between programs, not measurements.
 The decks, outputs and scripts are in [validation/nec2c](validation/nec2c).
 
-Wires in the soil have no NEC-2 counterpart and have not been compared with NEC-4 or measurements. They are checked
+Wires in the soil have no NEC-2 counterpart. Against L. B. Cebik's published NEC-4 runs of buried radials (126 cases
+plus a 160 m study of insulated radials) they agree within a few ohms and 0.35 dB from about 16 radials up and over very
+good soil; with 4 radials over average or poor soil Sommerwire finds 4–15 Ω more loss (open: Cebik's segments in the
+soil are about a third of the soil wavelength, Sommerwire's results are converged), and insulated buried radials
+differ in kind (Sommerwire's insulation follows the exact mode of an insulated wire in soil; NEC-4's as used there
+hardly changes anything). They have not been compared with measurements. They are also checked
 against exact limits (soil equal to air gives free space; deep burial gives homogeneous soil), independence of how the
 field is split between static terms and Sommerfeld remainder (0.001–0.11 %), Dwight's ground-rod formula (two 1.5 m
 rods at 50 kHz: 234.5–235.9 Ω against 235.3 Ω), the far limit of the Sommerfeld field, the power balance over lossless
@@ -133,8 +138,8 @@ The tests are in [validation](validation) (`buried-*.test.js`, `medium.test.js`)
 
 Thin wires only; a wire touching the ground switches the impedance to the perfect mirror unless it continues into
 the soil, and the gain is then approximate (marked ≈, and limited so the pattern never holds more power than the feed
-supplies); wires in the soil need real ground with Sommerfeld, take one to a few seconds per frequency and are not yet
-compared with NEC-4; no layered soil or ground wave; walls and other dielectrics apart from wire insulation are not modelled; baluns are ideal
+supplies); wires in the soil need real ground with Sommerfeld, take one to a few seconds per frequency, lose more than NEC-4 with
+few radials over average soil and are not compared with measurements; no layered soil or ground wave; walls and other dielectrics apart from wire insulation are not modelled; baluns are ideal
 transformers; at most 2500 unknowns. The
 Help tab lists these and the open questions in full.
 
