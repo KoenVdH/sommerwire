@@ -14,7 +14,8 @@ writes MMANA-GAL `.maa` files.
 Its distinguishing feature is the real-ground model: the impedance over lossy soil is solved with Sommerfeld
 integrals, as NEC-2 does, so radials a few centimetres above the ground, low dipoles and feed lines near the soil
 agree with NEC-2, ground loss included. That is where the name comes from. Since version 1.17 it also models wires in
-the soil and through its surface (buried radials, ground rods), which NEC-2, MININEC and MMANA-GAL cannot.
+the soil and through its surface (buried radials, ground rods), which NEC-2, MININEC and MMANA-GAL cannot. This part
+is **experimental**: measurements and NEC-4 runs to compare with are very welcome (open an issue).
 
 Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opus 5.5 in November 2026, with reviews, contributions and ideas from **ON6URE Joeri Van Dooren** (RF.Guru). Free software under the MIT License (see [LICENSE](LICENSE)).
 
@@ -28,10 +29,10 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Insulated wire** (thin-sheath approximation, applied to the charge on the wire) and wire materials from copper to magnetic steel.
 - **Tube elements**: build telescoping Yagi elements from their sections; steps in diameter are solved directly (no
   NEC-2-style substitution needed), and the DL6WU/G3SEK boom correction handles elements through a metal boom.
-- **Ground**: free space, perfect ground, or real ground with εr and conductivity. Impedance over real ground with
+- **Ground**: free space, perfect ground, or real ground with εr and conductivity, typed in or picked from nine ground types (sea water to city ground, after the ARRL Antenna Book). Impedance over real ground with
   **Sommerfeld integrals** (default), a complex image (fast approximation) or a perfect mirror (as MININEC/MMANA-GAL);
   far field with Fresnel reflection.
-- **Wires in the soil**: buried radials, radials lying on the ground, ground rods and buried counterpoises, bare or
+- **Wires in the soil** (experimental): buried radials, radials lying on the ground, ground rods and buried counterpoises, bare or
   insulated, over real ground with Sommerfeld; wires through the surface are split there automatically. An **Add
   radials** tool in the 3D editor lays a fan of radials at any height or depth.
 - **Buildings**: a house beside the antenna with a metal roof as a wire grid, rain gutters and downpipes to earth.

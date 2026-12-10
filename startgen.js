@@ -130,7 +130,7 @@
       group: 'Verticals', label: 'Ground-mounted vertical with radials',
       tune: true,
       fields: [num('n', 'Number of radials', 16, 2, 64, 1), num('rlen', 'Radial length (λ)', 0.25, 0.02, 0.5),
-        num('rz', 'Radial height (m, below 0: buried)', 0.05, -3, 30), sel('rins', 'Radial wire', 'bare', [['bare', 'Bare'], ['pvc', 'Insulated (1 mm PVC)']])],
+        num('rz', 'Radial height (m, below 0: buried, experimental)', 0.05, -3, 30), sel('rins', 'Radial wire', 'bare', [['bare', 'Bare'], ['pvc', 'Insulated (1 mm PVC)']])],
       hint: 'A quarter-wave vertical at ground level, fed 5 cm above the ground against radials at the height you set: 0.05 m or more raises them; below 0 buries them at that depth (for example −0.02), joined to the feed by a short wire through the surface. Radials lying in the grass behave like buried ones, so model those buried a centimetre or two; 5 cm up they are a different antenna, which loses much less with few radials. Buried radials need Real ground; each calculation then takes a second or more, and tuning several seconds (longer with many radials on the low bands). The soil takes part of the power: a few buried radials lose a lot, 16 to 32 or more lose little. At resonance about 35–45 Ω with 16 or more quarter-wave radials; fewer or shorter radials lose more power in the soil and raise the impedance.',
       build(p, t) {
         // the feed at the radials; buried radials join a feed 5 cm up by a stub through the surface

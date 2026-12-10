@@ -100,6 +100,7 @@ nav.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overfl
 .fld > span { font-size: 11.5px; color: var(--muted); letter-spacing: 0.03em; }
 .fld input, .fld select { background: var(--field); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; width: 9em; font-family: var(--f-mono); }
 .fld input.wide { width: 18em; font-family: var(--f-body); }
+.fld select.fit { width: auto; font-family: var(--f-body); }
 .fld.note { margin-top: 10px; }
 .fld.note textarea { width: 100%; min-height: 4.2em; resize: vertical; background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 13px; line-height: 1.45; }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -435,11 +436,12 @@ footer a { color: var(--accent); }
           <div class="row">
             <label class="fld"><span>Ground</span><select id="cGround"><option value="0">Free space</option><option value="1">Perfect ground</option><option value="2">Real ground</option></select></label>
             <label class="fld"><span>Add height (m)</span><input id="cHeight" inputmode="decimal"></label>
+            <label class="fld"><span>Ground type</span><select id="cSoil" class="fit" title="Fills in εr and conductivity with typical values at HF (ARRL Antenna Book, after CCIR); typing your own values makes it Custom"></select></label>
             <label class="fld"><span>Ground εr</span><input id="cEps" inputmode="decimal"></label>
             <label class="fld"><span>Conductivity (mS/m)</span><input id="cSig" inputmode="decimal"></label>
             <label class="fld"><span>Impedance over real ground</span><select id="cNf"><option value="sommerfeld">Sommerfeld (accurate, as NEC-2)</option><option value="complex">Complex image (fast approximation)</option><option value="perfect">Perfect mirror (as MININEC)</option></select></label>
           </div>
-          <p class="hint">With Real ground, the impedance is solved with Sommerfeld integrals, as NEC-2 does: exact for a flat homogeneous ground, so wires a few centimetres above the soil (radials, low dipoles, feed lines) come out right, ground loss included. "Complex image" is a faster approximation that underestimates ground loss closer to the soil than about 0.2 λ. "Perfect mirror" reproduces MININEC and MMANA-GAL. If any wire touches the ground, the whole impedance is solved over the perfect mirror. With Real ground and Sommerfeld, wires may also go into the soil (a negative Z): buried radials, ground rods, a vertical fed against buried radials; see the Help. The far field uses Fresnel reflection, and for buried wires the wave transmitted through the surface.</p>
+          <p class="hint">With Real ground, the impedance is solved with Sommerfeld integrals, as NEC-2 does: exact for a flat homogeneous ground, so wires a few centimetres above the soil (radials, low dipoles, feed lines) come out right, ground loss included. "Complex image" is a faster approximation that underestimates ground loss closer to the soil than about 0.2 λ. "Perfect mirror" reproduces MININEC and MMANA-GAL. If any wire touches the ground, the whole impedance is solved over the perfect mirror. With Real ground and Sommerfeld, wires may also go into the soil (a negative Z): buried radials, ground rods, a vertical fed against buried radials. This is experimental, new in version 1.17: see the Help, and measurements or NEC-4 runs to compare with are welcome (Feedback tab). The far field uses Fresnel reflection, and for buried wires the wave transmitted through the surface.</p>
         </div>
       </section>
       <section class="stage" aria-labelledby="st-feed">
@@ -679,7 +681,7 @@ footer a { color: var(--accent); }
     <div class="row">
       <label class="fld"><span>Number</span><input id="rdN" inputmode="numeric" style="width:5em" value="16"></label>
       <label class="fld"><span>Length (m, or with R)</span><input id="rdL" style="width:7em" value="R/4" spellcheck="false" autocomplete="off"></label>
-      <label class="fld"><span>Radial height (m, below 0: buried)</span><input id="rdH" inputmode="decimal" style="width:6em" value="0.05"></label>
+      <label class="fld"><span>Radial height (m, below 0: buried, experimental)</span><input id="rdH" inputmode="decimal" style="width:6em" value="0.05"></label>
       <label class="fld"><span>First radial at (°)</span><input id="rdA" inputmode="decimal" style="width:5em" value="0"></label>
     </div>
     <div class="row">
@@ -714,6 +716,18 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const fmt = (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : '–');
 
 const NF_MODES = ['sommerfeld', 'complex', 'perfect'];
+/* typical ground constants at HF, as in the ARRL Antenna Book (after CCIR measurements) and the lists of EZNEC and 4nec2; sigma in mS/m */
+const SOIL_TYPES = [
+  { name: 'Sea water', eps: 81, sig: 5000 },
+  { name: 'Fresh water', eps: 80, sig: 1 },
+  { name: 'Very good: pastoral, low hills, rich soil', eps: 20, sig: 30 },
+  { name: 'Good: pastoral, medium hills, heavy clay', eps: 14, sig: 10 },
+  { name: 'Average', eps: 13, sig: 5 },
+  { name: 'Poor: rocky, steep hills', eps: 13, sig: 2 },
+  { name: 'Sandy, dry, flat, coastal', eps: 10, sig: 2 },
+  { name: 'Very poor: cities, industrial areas', eps: 5, sig: 1 },
+  { name: 'Extremely poor: cities, high buildings', eps: 3, sig: 0.1 }];
+const soilIndex = g => SOIL_TYPES.findIndex(t => Math.abs(t.eps - g.eps) < 1e-9 && Math.abs(t.sig - g.sigma * 1000) < 1e-9 * Math.max(1, t.sig));
 /* ---------------- examples ---------------- */
 const yagiEl = (x, L, r) => ({ x1: String(x), y1: String(-L / 2), z1: '0', x2: String(x), y2: String(L / 2), z2: '0', r: String(r), seg: '-1' });
 const invH = Math.sqrt(10.18 * 10.18 - 25).toFixed(3);
@@ -1311,12 +1325,13 @@ function renderModelFields() {
   $('#cFreq').value = S.calcFreq;
   $('#cGround').value = m.ground.type; $('#cHeight').value = m.ground.height;
   $('#cEps').value = m.ground.eps; $('#cSig').value = +(m.ground.sigma * 1000).toFixed(3); $('#cNf').value = NF_MODES.includes(m.ground.nf) ? m.ground.nf : 'sommerfeld'; $('#cNf').disabled = m.ground.type !== 2;
+  $('#cSoil').value = String(soilIndex(m.ground));
   $('#cMat').value = m.material; $('#cZ0').value = m.z0;
   $('#bMount').value = m.boom.mount; $('#bD').value = m.boom.d; $('#bAx').value = m.boom.axis; $('#bD').disabled = $('#bAx').disabled = m.boom.mount === 'none';
   renderFeedFields(); renderXfmrFields(); renderTunerFields();
   $('#iT').value = m.ins.t || 0; $('#iEr').value = m.ins.er; $('#iTd').value = m.ins.tand; $('#iW').value = m.ins.wires || '';
   $('#sDm1').value = m.seg.dm1; $('#sDm2').value = m.seg.dm2; $('#sSc').value = m.seg.sc;
-  const gOn = m.ground.type > 0; $('#cHeight').disabled = !gOn; $('#cEps').disabled = m.ground.type !== 2; $('#cSig').disabled = m.ground.type !== 2;
+  const gOn = m.ground.type > 0; $('#cHeight').disabled = !gOn; $('#cEps').disabled = m.ground.type !== 2; $('#cSig').disabled = $('#cSoil').disabled = m.ground.type !== 2;
   $('#swFrom').value = $('#swFrom').value || '';
 }
 function setSweepDefaults() {
@@ -1410,8 +1425,10 @@ $('#mFreq').oninput = e => { const v = +e.target.value; if (v > 0) { const sync 
 $('#cFreq').oninput = e => { const v = +e.target.value; if (v > 0) { S.calcFreq = v; setSweepDefaults(); changed(false, false); } };
 $('#cGround').onchange = e => { S.model.ground.type = +e.target.value; renderModelFields(); changed(); };
 $('#cHeight').oninput = e => { S.model.ground.height = +e.target.value || 0; changed(); };
-$('#cEps').oninput = e => { S.model.ground.eps = +e.target.value || 13; changed(); };
-$('#cSig').oninput = e => { S.model.ground.sigma = (+e.target.value || 0) / 1000; changed(); };
+$('#cSoil').innerHTML = '<option value="-1">Custom</option>' + SOIL_TYPES.map((t, i) => '<option value="' + i + '">' + t.name + '</option>').join('');
+$('#cSoil').onchange = e => { const t = SOIL_TYPES[+e.target.value]; if (!t) return; S.model.ground.eps = t.eps; S.model.ground.sigma = t.sig / 1000; $('#cEps').value = t.eps; $('#cSig').value = t.sig; changed(); };
+$('#cEps').oninput = e => { S.model.ground.eps = +e.target.value || 13; $('#cSoil').value = String(soilIndex(S.model.ground)); changed(); };
+$('#cSig').oninput = e => { S.model.ground.sigma = (+e.target.value || 0) / 1000; $('#cSoil').value = String(soilIndex(S.model.ground)); changed(); };
 $('#cNf').onchange = e => { S.model.ground.nf = e.target.value; changed(); };
 $('#cMat').onchange = e => { S.model.material = +e.target.value; changed(); };
 $('#cZ0').oninput = e => { S.model.z0 = +e.target.value || 50; changed(); };
@@ -1556,7 +1573,7 @@ async function calculate(opts) {
     if (!live) { S.history.unshift(r); if (S.history.length > 40) S.history.pop(); renderResults(); }
     renderReadout(); drawView(); drawPatterns(); drawSmith(); drawEdPolar();
     const mirrorNote = r.ground === 2 && r.earthed && r.earthed.length ? ' · impedance over the perfect mirror because ' + r.earthed.slice(0, 4).map(w => 'w' + (w + 1)).join(', ') + (r.earthed.length > 4 ? ' …' : '') + (r.earthed.length > 1 ? ' touch' : ' touches') + ' the ground' : '';
-    setStatus(S.dirty ? 'stale' : 'ok', (live ? 'Live while editing · ' : '') + r.nseg + ' segments, ' + r.N + ' unknowns, ' + Math.round(r.ms) + ' ms' + mirrorNote + (r.warnings.length ? ' · ' + r.warnings.length + ' warning(s) on the Calculate tab' : ''));
+    setStatus(S.dirty ? 'stale' : 'ok', (live ? 'Live while editing · ' : '') + r.nseg + ' segments, ' + r.N + ' unknowns, ' + Math.round(r.ms) + ' ms' + mirrorNote + (r.ground === 2 && r.segs.some(q => q[2] < 0 || q[5] < 0) ? ' · wires in the soil: experimental, see the Help' : '') + (r.warnings.length ? ' · ' + r.warnings.length + ' warning(s) on the Calculate tab' : ''));
     $('#warnList').innerHTML = r.warnings.map(w => '<li></li>').join('');
     $$('#warnList li').forEach((li, i) => li.textContent = r.warnings[i]);
   } catch (e) {
@@ -3585,7 +3602,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.17.0', SW_DATE = '2026-12-07';
+const SW_VERSION = '1.17.1', SW_DATE = '2026-12-10';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
