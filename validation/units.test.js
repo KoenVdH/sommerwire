@@ -6,7 +6,7 @@ const test = require('node:test');
 require('../engine.js');
 
 const html = readFileSync(require.resolve('../index.html'), 'utf8');
-const scaleExpr = new Function(html.slice(html.indexOf('function scaleExpr'), html.indexOf('const U = {')) + '\nreturn scaleExpr;')();
+const scaleExpr = new Function(html.slice(html.indexOf('const SCALE_FUNCS'), html.indexOf('// the design parameters of the model')) + '\nreturn scaleExpr;')();
 const FT = 0.3048, toFt = s => scaleExpr(s, 1 / FT, 4), toM = s => scaleExpr(s, FT, 6);
 
 test('plain numbers and length terms are scaled, factors and constants are not', () => {
@@ -24,8 +24,10 @@ test('plain numbers and length terms are scaled, factors and constants are not',
 });
 
 test('expressions that are no length are left alone', () => {
-  for (const s of ['R*R', '3/R', 'abc', '2+']) assert.equal(toFt(s), null);
+  for (const s of ['R*R', 'abc', '2+', 'x+1']) assert.equal(toFt(s), null);
   assert.equal(toFt(''), '');
+  // 3/R is a length when 3 is an area: it is scaled by the square of the factor
+  assert.equal(toFt('3/R'), '32.2917/R');
 });
 
 test('an expression typed in feet means the same length in metres', () => {

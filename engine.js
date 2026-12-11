@@ -523,25 +523,51 @@
 
   const lambdaOf = f => C0 / f;
 
-  /* ---------- expression evaluator (numbers, + - * / ( ), constants R=lambda, I=inch, F=foot) ---------- */
-  function evalExpr(str, lambda) {
+  /* ---------- expression evaluator ----------
+     Numbers, + - * / ^ ( ), the constants R (λ at the design frequency), I (inch) and F (foot), in either case, the
+     functions sqrt, abs, sin, cos, tan and atan (angles in degrees), pi, and named design parameters (GitHub issue #31):
+     env maps a name of two or more characters to its value. Names are case-sensitive. NaN for anything else. */
+  const EXPR_FUNCS = {
+    sqrt: Math.sqrt, abs: Math.abs,
+    sin: d => Math.sin(d * Math.PI / 180), cos: d => Math.cos(d * Math.PI / 180), tan: d => Math.tan(d * Math.PI / 180),
+    atan: x => Math.atan(x) * 180 / Math.PI
+  };
+  const EXPR_RESERVED = Object.keys(EXPR_FUNCS).concat('pi');
+  // why a parameter name cannot be used, or '' when it can
+  function paramNameError(name, taken) {
+    const n = String(name ?? '');
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return 'a name starts with a letter and has only letters, digits and _';
+    if (n.length < 2) return 'a name has two characters or more (R, I and F are λ, inch and foot)';
+    if (EXPR_RESERVED.includes(n.toLowerCase())) return '"' + n + '" is the name of a function';
+    if (taken && taken.includes(n)) return 'the name "' + n + '" is used twice';
+    return '';
+  }
+  function evalExpr(str, lambda, env) {
     if (typeof str === 'number') return str;
     const s = String(str).replace(/\s+/g, '');
     if (s === '') return NaN;
     let i = 0;
     const consts = { R: lambda, r: lambda, I: 0.0254, i: 0.0254, F: 0.3048, f: 0.3048 };
-    function num() {
+    function primary() {
       const m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(s.slice(i));
       if (m) { i += m[0].length; return parseFloat(m[0]); }
-      const c = s[i];
-      if (c in consts) { i++; return consts[c]; }
-      throw new Error('Unexpected "' + (c || 'end') + '"');
+      if (s[i] === '(') { i++; const v = expr(); if (s[i] !== ')') throw new Error('Missing )'); i++; return v; }
+      const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i));
+      if (!id) throw new Error('Unexpected "' + (s[i] || 'end') + '"');
+      const name = id[0]; i += name.length;
+      if (name.length === 1) { if (name in consts) return consts[name]; throw new Error('Unknown "' + name + '"'); }
+      const fn = EXPR_FUNCS[name.toLowerCase()];
+      if (fn) { if (s[i] !== '(') throw new Error(name + ' needs ( )'); i++; const v = expr(); if (s[i] !== ')') throw new Error('Missing )'); i++; return fn(v); }
+      if (name.toLowerCase() === 'pi') return Math.PI;
+      if (env && Object.prototype.hasOwnProperty.call(env, name)) return env[name];
+      throw new Error('Unknown "' + name + '"');
     }
+    // a ^ b ^ c is a ^ (b ^ c), and -2^2 is -(2^2)
+    function power() { const b = primary(); if (s[i] === '^') { i++; return Math.pow(b, factor()); } return b; }
     function factor() {
       if (s[i] === '-') { i++; return -factor(); }
       if (s[i] === '+') { i++; return factor(); }
-      if (s[i] === '(') { i++; const v = expr(); if (s[i] !== ')') throw new Error('Missing )'); i++; return v; }
-      return num();
+      return power();
     }
     function term() {
       let v = factor();
@@ -554,6 +580,21 @@
       return v;
     }
     try { const v = expr(); if (i !== s.length) return NaN; return v; } catch (e) { return NaN; }
+  }
+  /* The values of the design parameters, in order: each may use R, I, F and the parameters above it.
+     params = [{ name, value, kind }]; returns { env, values, errors } with an error text (or '') per parameter. */
+  function paramValues(params, lambda) {
+    const env = {}, values = [], errors = [], seen = [];
+    (params || []).forEach(p => {
+      const name = String(p.name ?? '').trim(), bad = paramNameError(name, seen);
+      seen.push(name);
+      const v = evalExpr(p.value, lambda, env);
+      values.push(v);
+      if (bad) errors.push(bad);
+      else if (!Number.isFinite(v)) errors.push('not a number or valid expression (it may use R, I, F and the parameters above it)');
+      else { errors.push(''); env[name] = v; }
+    });
+    return { env, values, errors };
   }
 
   /* ---------- vector helpers ---------- */
@@ -2820,7 +2861,7 @@
           }
           const zp = /^\s*Sommerwire ZFPLANE:\s*([^,]*)(?:,(.*))?$/i.exec(line);
           if (zp) { extra.push(['ZFPLANE', [zp[1].trim(), (zp[2] || '').trim()], line]); return; }
-          const ex = /^\s*Sommerwire (SRC|LOAD|INS|MAT|BOOM|FEED|CHOKE|XFMR|DUTY|TUNER|ZF|GND):\s*(.*)$/i.exec(line);
+          const ex = /^\s*Sommerwire (SRC|LOAD|INS|MAT|BOOM|FEED|CHOKE|XFMR|DUTY|TUNER|ZF|GND|PAR|EXPR):\s*(.*)$/i.exec(line);
           if (ex) { extra.push([ex[1].toUpperCase(), ex[2].split(/[,\t]+/).map(x => x.trim()), line]); return; }
           const mm = /^\s*(?:Sommerwire|WireModel) TL:\s*(.*)$/i.exec(line);
           if (!mm) { keep.push(line); return; }
@@ -2869,6 +2910,19 @@
             model.ground.nf = GROUND_METHODS.includes(String(v[2] || '').toLowerCase()) ? String(v[2]).toLowerCase() : 'sommerfeld';
           }
           else if (kind === 'MAT') { const m = parseInt(v[0], 10); if (m >= 0 && m < MATERIALS.length) model.material = m; }
+          else if (kind === 'PAR') {
+            const note = /^\s*Sommerwire PAR:\s*[^,]*,[^,]*,[^,]*,\s*(.*)$/i.exec(raw);
+            (model.params ||= []).push({ name: v[0] || '', kind: ['length', 'number', 'angle'].includes(v[1]) ? v[1] : 'number', value: v[2] || '', note: note ? note[1].trim() : '' });
+          }
+          else if (kind === 'EXPR') {
+            // a wire cell is set by the caller (its radius is stored in mm there); lines and houses here
+            const ref = /^([wth])(\d+)$/i.exec(v[0] || ''), ex = v[2] || '';
+            if (!ref || !ex) { model.comment = (model.comment ? model.comment + '\n' : '') + raw; return; }
+            const n = +ref[2] - 1, t = ref[1].toLowerCase();
+            if (t === 'w' && n < model.wires.length && ['x1', 'y1', 'z1', 'x2', 'y2', 'z2', 'r', 'seg'].includes(v[1])) (model.exprs ||= []).push([n, v[1], ex]);
+            else if (t === 't' && model.tls[n] && v[1] === 'len') model.tls[n].len = ex;
+            else if (t === 'h' && model.objects[n] && ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot', 'grid'].includes(v[1])) model.objects[n][v[1]] = ex;
+          }
         });
       }
     }
@@ -2925,6 +2979,11 @@
     }
     const ins = model.ins; if (ins && +ins.t > 0) ext.push('Sommerwire INS: ' + [+ins.t, +ins.er || 1, +ins.tand || 0].join(', ') + (ins.wires && String(ins.wires).trim() ? ', ' + String(ins.wires).trim() : ''));
     const ho = (model.objects || []).filter(o => o.type === 'house').map(o => 'Sommerwire HOUSE: ' + [o.x, o.y, o.len, o.wid, o.eave, o.ridge, o.rot, o.roof, o.grid, o.gutters || 'none', +o.pipes || 0, +o.rEarth || 0].map(v => (typeof v === 'number' ? +(+v).toFixed(4) : v)).join(', '));
+    // design parameters and the cells written as expressions (wires w, lines t, houses h), which the sections above
+    // only hold as numbers; MMANA-GAL keeps these lines as comment text
+    (model.params || []).forEach(q => ext.push('Sommerwire PAR: ' + [String(q.name).trim(), q.kind || 'number', String(q.value).replace(/[\s,]+/g, '')].join(', ') +
+      (String(q.note || '').trim() ? ', ' + String(q.note).replace(/[\r\n]+/g, ' ').trim() : '')));
+    (model.exprs || []).forEach(([ref, field, ex]) => ext.push('Sommerwire EXPR: ' + ref + ', ' + field + ', ' + String(ex).replace(/[\s,]+/g, '')));
     L.push('### Comment ###', [model.comment || ''].concat(tl, ho, ext).filter(x => x !== '').join('\r\n'));
     return L.join('\r\n') + '\r\n';
   }
@@ -3098,6 +3157,6 @@
     const sg = mesh.segs[loc.seg]; return loc.half % 2 ? sg.p1 : sg.p0;
   }
 
-  root.MM = { psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
+  root.MM = { paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
     varValue, applyVars, evalGoals, makeOptimizer, feedImpedance, findResonance };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
