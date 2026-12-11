@@ -3,6 +3,10 @@
 <title>Sommerwire</title>
 <link rel="icon" href="brand/icon.svg" type="image/svg+xml">
 <script>
+// day or night colours chosen in the header, kept in this browser; without a choice the system setting decides
+try { const t = JSON.parse(localStorage.getItem('sw-prefs') || '{}').theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }
+</script>
+<script>
 // Visitor count (GoatCounter, no cookies): only on the published site, www.sommerwire.com (GitHub Pages).
 if (['www.sommerwire.com', 'sommerwire.com', 'koenvdh.github.io'].includes(location.hostname)) {
   const gc = document.createElement('script');
@@ -49,6 +53,9 @@ header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px
 .brand-mark .sw-gnd { stroke: var(--logo-gnd); }
 .brand-text { display: grid; gap: 1px; }
 .brand h1 { font-family: var(--f-body); font-weight: 700; font-size: 21px; letter-spacing: 0.16em; text-transform: uppercase; margin: 0; line-height: 1.1; color: var(--logo-a); background: linear-gradient(100deg, var(--logo-a), var(--logo-b)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.prefs { display: flex; gap: 8px; align-items: end; }
+.prefs .fld > span { font-size: 10.5px; }
+.prefs select { width: auto; padding: 3px 6px; font-family: var(--f-body); font-size: 12.5px; }
 .brand .ver { color: var(--muted); font-size: 10.5px; font-family: var(--f-mono); letter-spacing: 0.04em; opacity: 0.85; }
 .tube { margin: 4px 0 10px; }
 .tube summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 4px 0; }
@@ -232,6 +239,10 @@ footer a { color: var(--accent); }
   <g opacity="0.28" stroke="url(#swhg)" stroke-width="5.00" stroke-linecap="round" fill="none"><path d="M41.00,86.00 A19.00,19.00 0 0 0 52.50,103.46 M67.50,103.46 A19.00,19.00 0 0 0 79.00,86.00 M30.00,86.00 A30.00,30.00 0 0 0 52.50,115.05 M67.50,115.05 A30.00,30.00 0 0 0 90.00,86.00"/><path d="M60.00,90.00 L60.00,114.00" stroke-dasharray="4.00 5.00"/></g>
   <g stroke="url(#swhg)" stroke-width="5.00" stroke-linecap="round" fill="none"><path d="M41.00,86.00 A19.00,19.00 0 0 1 52.50,68.54 M67.50,68.54 A19.00,19.00 0 0 1 79.00,86.00 M30.00,86.00 A30.00,30.00 0 0 1 52.50,56.95 M67.50,56.95 A30.00,30.00 0 0 1 90.00,86.00 M19.00,86.00 A41.00,41.00 0 0 1 52.50,45.69 M67.50,45.69 A41.00,41.00 0 0 1 101.00,86.00 M8.00,86.00 A52.00,52.00 0 0 1 52.50,34.54 M67.50,34.54 A52.00,52.00 0 0 1 112.00,86.00"/><path d="M60.00,86.00 L60.00,30.00"/><circle cx="60.00" cy="23.50" r="6.00"/></g>
 </svg><div class="brand-text"><h1>Sommerwire</h1><span>Wire Antenna Modeler</span><small class="ver" id="swVer"></small></div></div>
+    <div class="prefs">
+      <label class="fld"><span>Units</span><select id="prefUnits" title="Lengths shown and typed in metres or feet; files and links stay in metres"><option value="m">Metres</option><option value="ft">Feet</option></select></label>
+      <label class="fld"><span>Colours</span><select id="prefTheme" title="Day or night colours, or follow the system setting"><option value="auto">Auto</option><option value="light">Day</option><option value="dark">Night</option></select></label>
+    </div>
     <div class="toolbar">
       <button type="button" id="newBtn" title="Start a new design">New</button>
       <select id="exampleSel" aria-label="Load an example antenna">
@@ -278,12 +289,12 @@ footer a { color: var(--accent); }
         <div class="fld"><span>Wavelength λ</span><div class="mono" id="mLambda" style="padding:5px 0">–</div></div>
       </div>
       <label class="fld note"><span>Comment (saved in the .maa file)</span><textarea id="mComment" rows="3" spellcheck="true"></textarea></label>
-      <p class="hint">Coordinates are in metres, radius in millimetres. Any cell takes an expression: <span class="mono">+ − * / ( )</span> with <span class="mono">R</span> = λ at the design frequency, <span class="mono">I</span> = inch, <span class="mono">F</span> = foot, e.g. <span class="mono">R/4</span> or <span class="mono">33*F</span>. Wires connect where their end points coincide exactly. Seg: <span class="mono">-1</span> tapers both ends (recommended), <span class="mono">0</span> automatic even, a positive number fixes the count.</p>
+      <p class="hint" id="hintWires">Coordinates are in metres, radius in millimetres. Any cell takes an expression: <span class="mono">+ − * / ( )</span> with <span class="mono">R</span> = λ at the design frequency, <span class="mono">I</span> = inch, <span class="mono">F</span> = foot, e.g. <span class="mono">R/4</span> or <span class="mono">33*F</span>. Wires connect where their end points coincide exactly. Seg: <span class="mono">-1</span> tapers both ends (recommended), <span class="mono">0</span> automatic even, a positive number fixes the count.</p>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center"><h2>Wires</h2><button type="button" id="addWire">Add wire</button></div>
       <details class="tube"><summary>Add a tube element (telescoping sections)</summary>
-        <p class="hint">Builds a straight element along Y from tube sections, centre outward: each section as half-length in metres × diameter in mm, for example <span class="mono">1.2x32, 1.2x25, 1.5x20, 1.55x16</span>. The centre section becomes one wire across the middle (feed it at its centre, <span class="mono">c</span>), the others one wire per side. Sommerwire calculates the steps in diameter directly; see Help, Tube elements.</p>
+        <p class="hint" id="hintTube">Builds a straight element along Y from tube sections, centre outward: each section as half-length in metres × diameter in mm, for example <span class="mono">1.2x32, 1.2x25, 1.5x20, 1.55x16</span>. The centre section becomes one wire across the middle (feed it at its centre, <span class="mono">c</span>), the others one wire per side. Sommerwire calculates the steps in diameter directly; see Help, Tube elements.</p>
         <div class="row">
           <label class="fld"><span>Position X (m)</span><input id="tbX" inputmode="decimal" value="0"></label>
           <label class="fld"><span>Height Z (m)</span><input id="tbZ" inputmode="decimal" value="10"></label>
@@ -990,6 +1001,78 @@ function normalize(m) {
 /* ---------------- state ---------------- */
 const S = { opt: { vars: [], running: false, best: null, start: null, history: [], stopFlag: false, jobId: 0, worker: null }, model: null, calcFreq: 14.15, last: null, history: [], held: null, sweep: null, dirty: true, busy: false, seq: 0 };
 
+/* ---------------- display units and colours, kept in this browser ---------------- */
+// a label in metres, "(m)" or "(m, ...)", and the same label in the display unit
+const LEN_LABEL = /\(m(?=[,)])/;
+const unitLabel = t => t.replace(LEN_LABEL, '(' + (U.ft ? 'ft' : 'm'));
+// The model stays in metres everywhere (the engine, .maa files, share links, examples); feet are only how lengths are
+// shown and typed (GitHub issue #35). In feet, R in an expression is the wavelength in feet, so 0.25*R means the same
+// quarter wave, and the constants I (inch) and F (foot) keep their meaning. Wire radii and diameters stay in mm.
+const PREFS = { units: 'm', theme: 'auto' };
+try { Object.assign(PREFS, JSON.parse(localStorage.getItem('sw-prefs') || '{}')); } catch (e) { /* storage blocked */ }
+const savePrefs = () => { try { localStorage.setItem('sw-prefs', JSON.stringify(PREFS)); } catch (e) { /* storage blocked */ } };
+const FT = 0.3048;
+// an expression of the Sommerwire grammar (numbers, + - * / ( ), R I F) with its length numbers multiplied by k,
+// found by dimensional analysis: R, I and F are lengths, a bare number added to a length is a length, a number that
+// multiplies or divides one is not (2+0.1*R in metres is 6.5617+0.1*R in feet; R/4 stays R/4). null if it is no length.
+function scaleExpr(str, k, dec) {
+  const src = String(str ?? '').replace(/\s+/g, ''); if (src === '') return src;
+  const toks = []; let i = 0;
+  while (i < src.length) {
+    const m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i));
+    if (m) { toks.push({ t: 'n', v: parseFloat(m[0]), raw: m[0] }); i += m[0].length; continue; }
+    const c = src[i++];
+    if ('RrIiFf'.includes(c)) toks.push({ t: 's', raw: c }); else if ('+-*/()'.includes(c)) toks.push({ t: c, raw: c }); else return null;
+  }
+  let p = 0;
+  const factor = () => {
+    const t = toks[p]; if (!t) throw 0;
+    if (t.t === '-' || t.t === '+') { p++; return { k: 'u', a: factor() }; }
+    if (t.t === '(') { p++; const a = expr(); if (!toks[p] || toks[p].t !== ')') throw 0; p++; return { k: 'u', a }; }
+    p++; if (t.t === 'n') return { k: 'n', tok: t }; if (t.t === 's') return { k: 's' }; throw 0;
+  };
+  const term = () => { let a = factor(); while (toks[p] && (toks[p].t === '*' || toks[p].t === '/')) { const op = toks[p++].t; a = { k: 'b', op, a, b: factor() }; } return a; };
+  const expr = () => { let a = term(); while (toks[p] && (toks[p].t === '+' || toks[p].t === '-')) { const op = toks[p++].t; a = { k: 'b', op, a, b: term() }; } return a; };
+  // the dimension of a part (1 = length), null for plain numbers that can take any
+  const dim = n => {
+    if (n.k === 'n') return null; if (n.k === 's') return 1; if (n.k === 'u') return dim(n.a);
+    const a = dim(n.a), b = dim(n.b);
+    if (n.op === '+' || n.op === '-') { if (a === null) return b; if (b === null || a === b) return a; throw 0; }
+    if (a === null && b === null) return null;
+    return n.op === '*' ? (a || 0) + (b || 0) : (a || 0) - (b || 0);
+  };
+  // hand each part the dimension it must have; plain numbers that must be lengths are marked for scaling
+  const mark = (n, w) => {
+    if (n.k === 'n') { if (w === 1) n.tok.len = true; else if (w !== 0) throw 0; return; }
+    if (n.k === 's') { if (w !== 1) throw 0; return; }
+    if (n.k === 'u') return mark(n.a, w);
+    const a = dim(n.a), b = dim(n.b);
+    if (n.op === '+' || n.op === '-') { mark(n.a, w); mark(n.b, w); return; }
+    const mul = n.op === '*';
+    if (a === null && b === null) { mark(n.a, w); mark(n.b, 0); }
+    else if (a === null) { mark(n.a, mul ? w - b : w + b); mark(n.b, b); }
+    else if (b === null) { mark(n.a, a); mark(n.b, mul ? w - a : a - w); }
+    else { if ((mul ? a + b : a - b) !== w) throw 0; mark(n.a, a); mark(n.b, b); }
+  };
+  try { const ast = expr(); if (p !== toks.length) return null; mark(ast, 1); } catch (e) { return null; }
+  return toks.map(t => (t.len ? String(+(t.v * k).toFixed(dec)) : t.raw)).join('');
+}
+const U = {
+  get ft() { return PREFS.units === 'ft'; },
+  get sym() { return U.ft ? 'ft' : 'm'; },
+  out: m => (U.ft ? m / FT : m),
+  in: v => (U.ft ? v * FT : v),
+  // a number for an input field, in the display unit
+  val: (m, dec = 4) => (Number.isFinite(+m) && String(m).trim() !== '' ? String(+U.out(+m).toFixed(dec)) : m),
+  // a stored (metre) expression as shown, and a typed one as stored
+  str: v => { if (!U.ft || v === undefined || v === null || String(v).trim() === '') return v; const t = scaleExpr(v, 1 / FT, 4); return t === null ? v : t; },
+  unstr: v => { if (!U.ft || String(v).trim() === '') return v; const t = scaleExpr(v, FT, 6); return t === null ? v : t; },
+  // a length with its unit, for readouts and labels
+  len: (m, d) => fmt(U.out(m), d) + ' ' + U.sym,
+  // a typed number in the display unit, in metres
+  num: v => U.in(parseFloat(v))
+};
+
 function numObjects() {
   const lam = MM.lambdaOf(+S.model.freq || 14), ev = v => MM.evalExpr(v, lam);
   return (S.model.objects || []).map(o => ({ type: 'house', x: ev(o.x) || 0, y: ev(o.y) || 0, len: ev(o.len) || 10, wid: ev(o.wid) || 8, eave: ev(o.eave) || 0, ridge: ev(o.ridge) || 0, rot: ev(o.rot) || 0, roof: o.roof === 'metal' ? 'metal' : 'none', grid: ev(o.grid) || 1, gutters: o.gutters === 'metal' ? 'metal' : 'none', pipes: +o.pipes || 0, rEarth: Math.max(0, ev(o.rEarth) || 0) }));
@@ -1238,6 +1321,44 @@ function patternFigures(r) {
     });
   });
 }
+// labels, headers and hints that name the length unit; each keeps its metre text in data-m
+const HOUSE_LEN = /^(X|Y|Length|Width|Wall height|Ridge height)$/;
+function applyUnitLabels() {
+  $$('.fld > span').forEach(el => {
+    if (el.dataset.m === undefined) { if (!LEN_LABEL.test(el.textContent)) return; el.dataset.m = el.textContent; }
+    el.textContent = U.ft ? unitLabel(el.dataset.m) : el.dataset.m;
+  });
+  $$('#tlTbl th, #objTbl th').forEach(el => {
+    if (el.dataset.m === undefined) { if (!/ m$/.test(el.textContent) && !HOUSE_LEN.test(el.textContent)) return; el.dataset.m = el.textContent.replace(/ m$/, ''); }
+    el.textContent = el.dataset.m + ' ' + U.sym;
+  });
+  ['#hintWires', '#hintTube'].forEach(id => {
+    const el = $(id); if (!el) return;
+    if (el.dataset.mh === undefined) el.dataset.mh = el.innerHTML;
+    el.innerHTML = U.ft ? el.dataset.mh.replace('in metres', 'in feet') : el.dataset.mh;
+  });
+}
+// switching units: free fields that are not part of the model keep the same length in the new unit
+function convertFreeFields(k) {
+  ['#tbX', '#tbZ', '#rdH'].forEach(id => { const el = $(id), v = parseFloat(el.value); if (Number.isFinite(v) && String(+v) === el.value.trim()) el.value = String(+(v * k).toFixed(4)); });
+  const tb = $('#tbS'); tb.value = tb.value.split(/([,;]\s*)/).map(t => t.replace(/^(\s*)(\d*\.?\d+)(\s*[x×*])/i, (m0, a, n, b) => a + +(+n * k).toFixed(4) + b)).join('');
+  const rl = $('#rdL'), sc = scaleExpr(rl.value, k, 4); if (sc !== null) rl.value = sc;
+}
+function applyTheme() {
+  const root = document.documentElement;
+  if (PREFS.theme === 'light' || PREFS.theme === 'dark') root.dataset.theme = PREFS.theme; else root.removeAttribute('data-theme');
+}
+$('#prefUnits').value = PREFS.units === 'ft' ? 'ft' : 'm';
+$('#prefTheme').value = ['light', 'dark'].includes(PREFS.theme) ? PREFS.theme : 'auto';
+$('#prefUnits').onchange = e => {
+  const was = PREFS.units; PREFS.units = e.target.value === 'ft' ? 'ft' : 'm'; savePrefs();
+  if (was !== PREFS.units) convertFreeFields(PREFS.units === 'ft' ? 1 / FT : FT);
+  applyUnitLabels(); setPlane(ED.plane); $('#edStep').value = U.val(ED.step); $('#edOff').value = U.val(ED.offset);
+  renderModelFields(); renderTables(); renderInspector(); renderVars(); drawView();
+  if (S.last) renderReadout();
+  if ($('#newDlg').open) renderNewSettings(false);
+};
+$('#prefTheme').onchange = e => { PREFS.theme = e.target.value; savePrefs(); applyTheme(); };
 function polTitle(r) {
   const h = r.eff && r.eff.hShare;
   if (h == null) return 'The larger field component toward maximum gain.';
@@ -1246,7 +1367,7 @@ function polTitle(r) {
 // the heights line under the strip (after an idea of Joeri Van Dooren, PR #14)
 function renderHeights(r) {
   const h = r && r.heights, none = !r ? '–' : r.ground ? '–' : 'n/a (free space)';
-  const show = (id, z, at) => { const ok = Number.isFinite(z); $(id).textContent = ok ? fmt(z, z < 10 ? 2 : 1) + ' m' : none; $(id + 'At').textContent = ok && at ? '(' + at + ')' : ''; };
+  const show = (id, z, at) => { const ok = Number.isFinite(z); $(id).textContent = ok ? fmt(U.out(z), Math.abs(U.out(z)) < 10 ? 2 : 1) + ' ' + U.sym : none; $(id + 'At').textContent = ok && at ? '(' + at + ')' : ''; };
   show('#roFH', h && h.feed, h && h.feedAt);
   show('#roTH', h && h.top, h && h.topAt);
 }
@@ -1273,7 +1394,7 @@ function renderReadout(early) {
   const zR = tr ? tr.inR : fdl ? fdl.R : r.R, zX = tr ? tr.inX : fdl ? fdl.X : r.X, sw = tr ? tr.swrIn : fdl ? fdl.swr : r.swr;
   $('#roZK').textContent = tr ? 'Impedance into the tuner (Ω)' : fdl ? 'Impedance at the radio (Ω)' : 'Impedance (Ω)';
   set('#roZ', fmt(zR, 1) + (zX >= 0 ? ' + j' : ' − j') + fmt(Math.abs(zX), 1));
-  $('#roZ').title = fdl ? 'Through ' + fdl.len + ' m of ' + fdl.cable + '. At the feed point: ' + fmt(r.R, 1) + (r.X >= 0 ? ' + j' : ' − j') + fmt(Math.abs(r.X), 1) + ' Ω, SWR ' + (r.swr < 100 ? fmt(r.swr, 2) : '> 99') + '.' : '';
+  $('#roZ').title = fdl ? 'Through ' + U.len(fdl.len, 1) + ' of ' + fdl.cable + '. At the feed point: ' + fmt(r.R, 1) + (r.X >= 0 ? ' + j' : ' − j') + fmt(Math.abs(r.X), 1) + ' Ω, SWR ' + (r.swr < 100 ? fmt(r.swr, 2) : '> 99') + '.' : '';
   $('#roSwrK').textContent = (tr ? 'SWR into the tuner ' : fdl ? 'SWR at radio ' : 'SWR ') + (+r.z0).toFixed(0) + ' Ω';
   set('#roSWR', Number.isFinite(sw) && sw < 100 ? fmt(sw, 2) : '> 99', swrClass(sw));
   if (early) {
@@ -1345,11 +1466,13 @@ function syncXfmrRatio() {
   const r = MM.xfmrRatio(m.xfmr);
   if (Number.isFinite(r) && r > 0) m.sources[0].ratio = +r.toFixed(r < 10 ? 3 : 2);
 }
+// the columns that hold lengths (shown and typed in the display unit): wires, houses, transmission lines
+const LEN_COLS = { w: ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'], o: ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'grid'], t: ['len'] };
 function renderTables() {
   syncXfmrRatio();
   const m = S.model, xOn = xfmrOn(m);
   $('#wireTbl tbody').innerHTML = m.wires.map((w, i) => '<tr><td class="n">' + (i + 1) + '</td>' +
-    WCOLS.map(c => '<td>' + cellInput(w[c], 'id="w' + i + c + '" data-t="w" data-i="' + i + '" data-c="' + c + '" aria-label="Wire ' + (i + 1) + ' ' + c + '"') + '</td>').join('') +
+    WCOLS.map(c => '<td>' + cellInput(LEN_COLS.w.includes(c) ? U.str(w[c]) : w[c], 'id="w' + i + c + '" data-t="w" data-i="' + i + '" data-c="' + c + '" aria-label="Wire ' + (i + 1) + ' ' + c + '"') + '</td>').join('') +
     '<td class="x"><button type="button" data-del="w" data-i="' + i + '" aria-label="Delete wire ' + (i + 1) + '">×</button></td></tr>').join('');
   $('#srcTbl tbody').innerHTML = m.sources.map((s, i) => '<tr><td class="n">' + (i + 1) + '</td>' +
     ['pos', 'phase', 'mag', 'ratio'].map(c => '<td>' + cellInput(s[c], 'id="s' + i + c + '" data-t="s" data-i="' + i + '" data-c="' + c + '"' + (c !== 'ratio' ? '' : xOn && i === 0 ? ' class="fromx" disabled title="Set by the unun or balun design on the Calculate tab"' : ' placeholder="1"')) + '</td>').join('') +
@@ -1363,15 +1486,15 @@ function renderTables() {
     ['L', 'C', 'Q', 'Qc', 'Cp', 'R', 'X'].map(c => '<td>' + cellInput(l[c], 'id="l' + i + c + '" data-t="l" data-i="' + i + '" data-c="' + c + '"' + (l.type == 3 || l.type == 4 || (l.type == 1) === ['L', 'C', 'Q', 'Qc', 'Cp'].includes(c) ? ' disabled' : '')) + '</td>').join('') +
     '<td class="x"><button type="button" data-del="l" data-i="' + i + '" aria-label="Delete load">×</button></td></tr>').join('');
   $('#objTbl tbody').innerHTML = (m.objects || []).map((o, i) => '<tr><td class="n">' + (i + 1) + '</td>' +
-    ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot'].map(c => '<td>' + cellInput(o[c], 'id="o' + i + c + '" data-t="o" data-i="' + i + '" data-c="' + c + '"') + '</td>').join('') +
+    ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot'].map(c => '<td>' + cellInput(LEN_COLS.o.includes(c) ? U.str(o[c]) : o[c], 'id="o' + i + c + '" data-t="o" data-i="' + i + '" data-c="' + c + '"') + '</td>').join('') +
     '<td><select id="o' + i + 'roof" data-t="o" data-i="' + i + '" data-c="roof"><option value="metal"' + (o.roof === 'metal' ? ' selected' : '') + '>Metal grid</option><option value="none"' + (o.roof !== 'metal' ? ' selected' : '') + '>Not metal</option></select></td>' +
-    '<td>' + cellInput(o.grid, 'id="o' + i + 'grid" data-t="o" data-i="' + i + '" data-c="grid"') + '</td>' +
+    '<td>' + cellInput(U.str(o.grid), 'id="o' + i + 'grid" data-t="o" data-i="' + i + '" data-c="grid"') + '</td>' +
     '<td><select id="o' + i + 'gutters" data-t="o" data-i="' + i + '" data-c="gutters"><option value="metal"' + (o.gutters === 'metal' ? ' selected' : '') + '>Metal</option><option value="none"' + (o.gutters !== 'metal' ? ' selected' : '') + '>None</option></select></td>' +
     '<td><select id="o' + i + 'pipes" data-t="o" data-i="' + i + '" data-c="pipes">' + [0, 2, 4].map(n => '<option value="' + n + '"' + (+o.pipes === n ? ' selected' : '') + '>' + (n ? n + ' to ground' : 'None') + '</option>').join('') + '</select></td>' +
     '<td>' + cellInput(o.rEarth ?? 50, 'id="o' + i + 'rEarth" data-t="o" data-i="' + i + '" data-c="rEarth" title="0 = perfect earth connection"') + '</td>' +
     '<td class="x"><button type="button" data-del="o" data-i="' + i + '" aria-label="Delete house ' + (i + 1) + '">×</button></td></tr>').join('');
   $('#tlTbl tbody').innerHTML = (m.tls || []).map((t, i) => '<tr><td class="n">' + (i + 1) + '</td>' +
-    ['p1', 'p2', 'z0', 'vf', 'len', 'loss', 'lossF'].map(c => '<td>' + cellInput(t[c], 'id="t' + i + c + '" data-t="t" data-i="' + i + '" data-c="' + c + '"' + (c === 'len' ? ' placeholder="straight"' : c === 'loss' ? ' placeholder="0"' : '')) + '</td>').join('') +
+    ['p1', 'p2', 'z0', 'vf', 'len', 'loss', 'lossF'].map(c => '<td>' + cellInput(c === 'len' ? U.str(t[c]) : t[c], 'id="t' + i + c + '" data-t="t" data-i="' + i + '" data-c="' + c + '"' + (c === 'len' ? ' placeholder="straight"' : c === 'loss' ? ' placeholder="0"' : '')) + '</td>').join('') +
     '<td><input type="checkbox" id="t' + i + 'rev" data-t="t" data-i="' + i + '" data-c="rev"' + (t.rev ? ' checked' : '') + ' aria-label="Line ' + (i + 1) + ' reversed"></td>' +
     '<td class="x"><button type="button" data-del="t" data-i="' + i + '" aria-label="Delete line ' + (i + 1) + '">×</button></td></tr>').join('');
   validateCells();
@@ -1386,9 +1509,9 @@ function validateCells() {
 function renderModelFields() {
   const m = S.model;
   $('#mName').value = m.name; $('#mFreq').value = m.freq; $('#mComment').value = m.comment || '';
-  $('#mLambda').textContent = fmt(MM.lambdaOf(+m.freq), 3) + ' m';
+  $('#mLambda').textContent = U.len(MM.lambdaOf(+m.freq), 3);
   $('#cFreq').value = S.calcFreq;
-  $('#cGround').value = m.ground.type; $('#cHeight').value = m.ground.height;
+  $('#cGround').value = m.ground.type; $('#cHeight').value = U.val(m.ground.height);
   $('#cEps').value = m.ground.eps; $('#cSig').value = +(m.ground.sigma * 1000).toFixed(3); $('#cNf').value = NF_MODES.includes(m.ground.nf) ? m.ground.nf : 'sommerfeld'; $('#cNf').disabled = m.ground.type !== 2;
   $('#cSoil').value = String(soilIndex(m.ground));
   $('#cMat').value = m.material; $('#cZ0').value = m.z0;
@@ -1449,7 +1572,7 @@ document.addEventListener('input', e => {
   const t = e.target; if (!t.dataset || !t.dataset.t) return;
   const i = +t.dataset.i, c = t.dataset.c;
   const arr = { w: S.model.wires, s: S.model.sources, l: S.model.loads, t: S.model.tls, o: S.model.objects }[t.dataset.t];
-  arr[i][c] = t.type === 'checkbox' ? t.checked : t.value;
+  arr[i][c] = t.type === 'checkbox' ? t.checked : (LEN_COLS[t.dataset.t] || []).includes(c) ? U.unstr(t.value) : t.value;
   if (t.dataset.t === 'l' && c === 'type') { arr[i].type = +t.value; renderTables(); if (arr[i].type === 4 && !(Array.isArray(arr[i].zf) && arr[i].zf.length)) openZf(i); }
   changed();
 });
@@ -1486,10 +1609,10 @@ $('#addTl').onclick = () => {
 $('#addLoad').onclick = () => { S.model.loads.push({ pos: 'w1c', type: 0, L: 1, C: 0, Q: 0, R: 0, X: 0 }); renderTables(); changed(); };
 $('#mName').oninput = e => { S.model.name = e.target.value; };
 $('#mComment').oninput = e => { S.model.comment = e.target.value; };
-$('#mFreq').oninput = e => { const v = +e.target.value; if (v > 0) { const sync = Math.abs(S.calcFreq - S.model.freq) < 1e-9; S.model.freq = v; $('#mLambda').textContent = fmt(MM.lambdaOf(v), 3) + ' m'; if (sync) { S.calcFreq = v; $('#cFreq').value = v; setSweepDefaults(); } changed(); } };
+$('#mFreq').oninput = e => { const v = +e.target.value; if (v > 0) { const sync = Math.abs(S.calcFreq - S.model.freq) < 1e-9; S.model.freq = v; $('#mLambda').textContent = U.len(MM.lambdaOf(v), 3); if (sync) { S.calcFreq = v; $('#cFreq').value = v; setSweepDefaults(); } changed(); } };
 $('#cFreq').oninput = e => { const v = +e.target.value; if (v > 0) { S.calcFreq = v; setSweepDefaults(); changed(false, false); } };
 $('#cGround').onchange = e => { S.model.ground.type = +e.target.value; renderModelFields(); changed(); };
-$('#cHeight').oninput = e => { S.model.ground.height = +e.target.value || 0; changed(); };
+$('#cHeight').oninput = e => { S.model.ground.height = U.num(e.target.value) || 0; changed(); };
 $('#cSoil').innerHTML = '<option value="-1">Custom</option>' + SOIL_TYPES.map((t, i) => '<option value="' + i + '">' + t.name + '</option>').join('');
 $('#cSoil').onchange = e => { const t = SOIL_TYPES[+e.target.value]; if (!t) return; S.model.ground.eps = t.eps; S.model.ground.sigma = t.sig / 1000; $('#cEps').value = t.eps; $('#cSig').value = t.sig; changed(); };
 $('#cEps').oninput = e => { S.model.ground.eps = +e.target.value || 13; $('#cSoil').value = String(soilIndex(S.model.ground)); changed(); };
@@ -1506,7 +1629,7 @@ function feedCable(fd) { return fd.custom || fd.cable === 'custom' ? fd : MM.CAB
 function renderFeedFields() {
   const fd = S.model.feed, on = !!fd.cable, c = feedCable(fd);
   $('#fCab').value = fd.custom ? 'custom' : fd.cable;
-  $('#fLen').value = fd.len; $('#fPw').value = fd.pw; $('#fDuty').value = String(fd.duty || 1); $('#fAmb').value = fd.amb ?? 50;
+  $('#fLen').value = U.val(fd.len, 3); $('#fPw').value = fd.pw; $('#fDuty').value = String(fd.duty || 1); $('#fAmb').value = fd.amb ?? 50;
   if ($('#fDuty').value === '' ) $('#fDuty').value = '1';
   $('#fZ0').value = on ? c.z0 : ''; $('#fVf').value = on ? c.vf : '';
   $('#fA10').value = on ? +MM.cableLoss(c, 10).toFixed(2) : ''; $('#fA100').value = on ? +MM.cableLoss(c, 100).toFixed(2) : '';
@@ -1518,7 +1641,7 @@ $('#fCab').onchange = e => {
   else Object.assign(fd, { cable: v, custom: false });
   renderFeedFields(); changed();
 };
-$('#fLen').oninput = e => { S.model.feed.len = Math.max(0, +e.target.value || 0); changed(); };
+$('#fLen').oninput = e => { S.model.feed.len = Math.max(0, U.num(e.target.value) || 0); changed(); };
 $('#fPw').oninput = e => { S.model.feed.pw = Math.max(0, +e.target.value || 0); renderResults(); };
 // editing a cable's figures turns it into one of your own
 function feedEdit() {
@@ -1587,9 +1710,9 @@ Object.entries(XF).forEach(([id, k]) => {
   };
 });
 $('#tbAdd').onclick = () => {
-  const msg = $('#tbMsg'), x = +$('#tbX').value || 0, z = +$('#tbZ').value || 0;
-  const secs = $('#tbS').value.split(/[,;]+/).map(t => t.trim()).filter(Boolean).map(t => t.split(/\s*[x×*]\s*/i).map(Number));
-  if (!secs.length || secs.some(p => p.length !== 2 || !(p[0] > 0) || !(p[1] > 0))) { msg.textContent = 'Write each section as half-length × diameter, for example 1.2x32 (metres × millimetres).'; return; }
+  const msg = $('#tbMsg'), x = U.num($('#tbX').value) || 0, z = U.num($('#tbZ').value) || 0;
+  const secs = $('#tbS').value.split(/[,;]+/).map(t => t.trim()).filter(Boolean).map(t => t.split(/\s*[x×*]\s*/i).map(Number)).map(q => [U.in(q[0]), q[1], q.length]);
+  if (!secs.length || secs.some(p => p[2] !== 2 || !(p[0] > 0) || !(p[1] > 0))) { msg.textContent = 'Write each section as half-length × diameter, for example 1.2x32 (' + (U.ft ? 'feet' : 'metres') + ' × millimetres).'; return; }
   pushUndo();
   const f = v => String(+v.toFixed(4)), first = S.model.wires.length + 1;
   let y = secs[0][0];
@@ -1878,8 +2001,8 @@ function renderEffBreakdown(r) {
   ch.st.forEach(x => {
     if (x.key === 'tuner') rows.push([tu.mismatch ? (tu.type === 'none' ? 'Reflected at the radio, not delivered (no tuner, SWR ' : 'Reflected at the radio: the tuner cannot match (SWR ') + (tu.swrIn < 100 ? fmt(tu.swrIn, 2) : '> 99') + ')' : tunerName(tu) + (tu.parts.length ? ': ' + tu.parts.map(partTxt).join(', ') : ''), x.lost, false, 'tun']);
     if (x.key === 'feed') rows.push([fl.n > 1
-      ? 'Feed lines: ' + fl.n + ' × ' + fl.len + ' m of ' + esc(fl.cable) + ', one per source (' + fmt(fl.matchedDb, 2) + ' dB matched each, ' + fmt(fl.lossDb, 2) + ' dB in all at these SWRs: ' + fl.lines.map(l => esc(l.spec) + ' ' + (l.swr < 100 ? fmt(l.swr, 2) : '> 99')).join(', ') + ')'
-      : 'Feed line: ' + fl.len + ' m of ' + esc(fl.cable) + ' (' + fmt(fl.matchedDb, 2) + ' dB matched, ' + fmt(fl.lossDb, 2) + ' dB at this SWR)', x.lost, false, 'feed']);
+      ? 'Feed lines: ' + fl.n + ' × ' + U.len(fl.len, 1) + ' of ' + esc(fl.cable) + ', one per source (' + fmt(fl.matchedDb, 2) + ' dB matched each, ' + fmt(fl.lossDb, 2) + ' dB in all at these SWRs: ' + fl.lines.map(l => esc(l.spec) + ' ' + (l.swr < 100 ? fmt(l.swr, 2) : '> 99')).join(', ') + ')'
+      : 'Feed line: ' + U.len(fl.len, 1) + ' of ' + esc(fl.cable) + ' (' + fmt(fl.matchedDb, 2) + ' dB matched, ' + fmt(fl.lossDb, 2) + ' dB at this SWR)', x.lost, false, 'feed']);
     if (x.key === 'xfmr') {
       rows.push(['Unun or balun core: ' + esc(xf.name), x.before * xf.core, false, 'xfmr']);
       if (xf.cu > 1e-6) rows.push(['Unun or balun windings (copper)', x.before * xf.cu, false, 'xfmr']);
@@ -2089,7 +2212,7 @@ function drawClick(sx, sy) {
   if (!t) { ED.msg = 'edge'; drawView(); return; }
   if (!ED.start) {
     ED.start = t.p; ED.startInfo = t;
-    if (t.kind !== 'grid') { ED.offset = +fm(t.p[PLANES[ED.plane].k]); $('#edOff').value = ED.offset; }
+    if (t.kind !== 'grid') { ED.offset = +fm(t.p[PLANES[ED.plane].k]); $('#edOff').value = U.val(ED.offset); }
     drawView(); return;
   }
   if (same(t.p, ED.start)) return;
@@ -2165,13 +2288,13 @@ function renderInspector() {
     const p = W ? (sel.end ? W.b : W.a) : [NaN, NaN, NaN], g = W ? endGroup(p).length : 0;
     box.innerHTML = '<h3>Wire ' + (i + 1) + ', ' + (sel.end ? 'end' : 'begin') + ' point</h3>' +
       (g > 1 ? '<p class="hint">Shared by ' + g + ' wire ends. Moving it keeps them connected.</p>' : '') +
-      '<div class="igrid">' + ['X', 'Y', 'Z'].map((a, k) => '<label class="fld"><span>' + a + ' (m)</span><input id="insE' + k + '" data-ie="' + k + '" value="' + fm(p[k]) + '" inputmode="decimal"></label>').join('') + '</div>' +
+      '<div class="igrid">' + ['X', 'Y', 'Z'].map((a, k) => '<label class="fld"><span>' + a + ' (' + U.sym + ')</span><input id="insE' + k + '" data-ie="' + k + '" value="' + fm(U.out(p[k])) + '" inputmode="decimal"></label>').join('') + '</div>' +
       refHtml + '<div class="toolbar"><button type="button" data-ia="selwire">Select wire</button><button type="button" data-ia="del">Delete wire</button></div>';
   } else {
     const L = W ? v3.len(v3.sub(W.b, W.a)) : NaN;
     const cells = [['x1', 'X1'], ['y1', 'Y1'], ['z1', 'Z1'], ['x2', 'X2'], ['y2', 'Y2'], ['z2', 'Z2'], ['r', 'R mm'], ['seg', 'Seg']];
-    box.innerHTML = '<h3>Wire ' + (i + 1) + '</h3><p class="hint mono" id="insLen">Length ' + fmt(L, 3) + ' m</p>' +
-      '<div class="igrid">' + cells.map(([c, lab]) => '<label class="fld"><span>' + lab + '</span><input id="insW' + c + '" data-iw="' + c + '" value="' + esc(w[c]) + '" spellcheck="false"></label>').join('') + '</div>' +
+    box.innerHTML = '<h3>Wire ' + (i + 1) + '</h3><p class="hint mono" id="insLen">Length ' + U.len(L, 3) + '</p>' +
+      '<div class="igrid">' + cells.map(([c, lab]) => '<label class="fld"><span>' + lab + (LEN_COLS.w.includes(c) ? ' ' + U.sym : '') + '</span><input id="insW' + c + '" data-iw="' + c + '" value="' + esc(LEN_COLS.w.includes(c) ? U.str(w[c]) : w[c]) + '" spellcheck="false"></label>').join('') + '</div>' +
       refHtml + '<div class="toolbar"><button type="button" data-ia="feed">Feed at centre</button><button type="button" data-ia="load">Load at centre</button><button type="button" data-ia="split">Split in half</button><button type="button" data-ia="del">Delete</button></div>';
   }
 }
@@ -2181,10 +2304,10 @@ function renderInspector() {
   box.addEventListener('change', e => {
     const t = e.target, sel = ED.sel; if (!sel || !S.model.wires[sel.wire]) return;
     if (t.dataset.iw) {
-      pushUndo(ED.pre); S.model.wires[sel.wire][t.dataset.iw] = t.value;
+      pushUndo(ED.pre); S.model.wires[sel.wire][t.dataset.iw] = LEN_COLS.w.includes(t.dataset.iw) ? U.unstr(t.value) : t.value;
     } else if (t.dataset.ie !== undefined) {
       const W = numWires()[sel.wire]; if (!W) return;
-      const p = sel.end ? W.b : W.a, v = MM.evalExpr(t.value, MM.lambdaOf(+S.model.freq || 14));
+      const p = sel.end ? W.b : W.a, v = MM.evalExpr(U.unstr(t.value), MM.lambdaOf(+S.model.freq || 14));
       if (!Number.isFinite(v)) { t.classList.add('bad'); return; }
       t.classList.remove('bad');
       const np = p.slice(); np[+t.dataset.ie] = v;
@@ -2192,7 +2315,7 @@ function renderInspector() {
     } else return;
     ED.pre = snapshot(); renderTables(); changed();
     const W = numWires()[sel.wire], len = $('#insLen');
-    if (len && W) len.textContent = 'Length ' + fmt(v3.len(v3.sub(W.b, W.a)), 3) + ' m';
+    if (len && W) len.textContent = 'Length ' + U.len(v3.len(v3.sub(W.b, W.a)), 3);
   });
   box.addEventListener('click', e => {
     const b = e.target.closest('[data-ia]'); if (!b || !ED.sel) return;
@@ -2257,7 +2380,7 @@ function feedPoint() {
 function openRadials() {
   const W = numWires(), sel = ED.sel && ED.sel.type === 'end' && W[ED.sel.wire] ? (ED.sel.end ? W[ED.sel.wire].b : W[ED.sel.wire].a) : null;
   const hub = sel || (feedPoint() || { p: [0, 0, 0] }).p, r4 = v => String(+(+v).toFixed(4));
-  $('#rdX').value = r4(hub[0]); $('#rdY').value = r4(hub[1]); $('#rdZ').value = r4(hub[2]);
+  $('#rdX').value = U.val(hub[0]); $('#rdY').value = U.val(hub[1]); $('#rdZ').value = U.val(hub[2]);
   $('#rdErr').hidden = true; $('#radDlg').showModal(); $('#rdN').focus();
 }
 $('#radForm').addEventListener('submit', e => {
@@ -2265,10 +2388,10 @@ $('#radForm').addEventListener('submit', e => {
   e.preventDefault();
   const err = msg => { $('#rdErr').textContent = msg; $('#rdErr').hidden = false; };
   const lam = MM.lambdaOf(+S.model.freq || 14), num = id => parseFloat($(id).value);
-  const hx = num('#rdX'), hy = num('#rdY'), hz = num('#rdZ'), n = Math.round(num('#rdN')), L = MM.evalExpr($('#rdL').value, lam), z = num('#rdH'), a0 = num('#rdA'), d = num('#rdD');
+  const hx = U.num($('#rdX').value), hy = U.num($('#rdY').value), hz = U.num($('#rdZ').value), n = Math.round(num('#rdN')), L = MM.evalExpr(U.unstr($('#rdL').value), lam), z = U.num($('#rdH').value), a0 = num('#rdA'), d = num('#rdD');
   if (![hx, hy, hz, z, a0].every(Number.isFinite)) return err('Enter a number for the hub, the radial height and the first angle.');
   if (!(n >= 1 && n <= 128)) return err('Number: from 1 to 128 radials.');
-  if (!(L > 0)) return err('Length: a positive number of metres, or an expression with R such as R/4.');
+  if (!(L > 0)) return err('Length: a positive number of ' + (U.ft ? 'feet' : 'metres') + ', or an expression with R such as R/4.');
   if (!(d > 0 && d <= 200)) return err('Wire diameter: a number of millimetres, more than 0.');
   const g = S.model.ground, H = g.type > 0 ? (+g.height || 0) : 0, zs = z + H;
   if (zs < 0 && !(g.type === 2 && (g.nf || 'sommerfeld') === 'sommerfeld')) return err('Buried radials need Real ground with the Sommerfeld model (Calculate tab).');
@@ -2296,7 +2419,7 @@ $('#radForm').addEventListener('submit', e => {
 function edReset() {
   ED.sel = null; ED.start = null; ED.hover = null; ED.drag = null; ED.undo = []; ED.redo = []; ED.offset = 0;
   ED.step = niceStep(MM.lambdaOf(+S.model.freq || 14) / 40);
-  $('#edStep').value = ED.step; $('#edOff').value = 0;
+  $('#edStep').value = U.val(ED.step); $('#edOff').value = 0;
   $('#edRad').value = S.model.wires[0] ? S.model.wires[0].r : '1';
   edFit(); renderInspector(); edButtons();
 }
@@ -2312,7 +2435,7 @@ function setMode(m) {
   $('#edHint').textContent = HINTS[m];
   drawView();
 }
-function setPlane(pl) { ED.plane = pl; $('#edPlane').value = pl; $('#edOffLab').textContent = 'Plane at ' + PLANES[pl].lab + ' (m)'; }
+function setPlane(pl) { ED.plane = pl; $('#edPlane').value = pl; $('#edOffLab').textContent = 'Plane at ' + PLANES[pl].lab + ' (' + U.sym + ')'; }
 
 /* rendering */
 function drawGrid(c, P, ax, k, off, half, step, col, major) {
@@ -2332,10 +2455,10 @@ function updateCoord() {
   if (ED.mode === 'draw' && ED.msg === 'edge') t = 'The work plane is edge-on. Rotate the view or choose another plane.';
   else if (ED.hover && ED.mode !== 'rotate') {
     const p = ED.hover.p;
-    t = 'X ' + fmt(p[0], 3) + '   Y ' + fmt(p[1], 3) + '   Z ' + fmt(p[2], 3);
+    t = 'X ' + fmt(U.out(p[0]), 3) + '   Y ' + fmt(U.out(p[1]), 3) + '   Z ' + fmt(U.out(p[2]), 3) + ' ' + U.sym;
     if (ED.hover.kind === 'end') t += '  · wire end';
     if (ED.hover.kind === 'wire') t += '  · on wire ' + (ED.hover.wire + 1);
-    if (ED.mode === 'draw' && ED.start) t += '  · length ' + fmt(v3.len(v3.sub(p, ED.start)), 3) + ' m';
+    if (ED.mode === 'draw' && ED.start) t += '  · length ' + U.len(v3.len(v3.sub(p, ED.start)), 3);
   }
   el.textContent = t; el.hidden = !t;
 }
@@ -2513,16 +2636,16 @@ function drawView() {
     const q = P(hv.p); c.strokeStyle = acc; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], 6, 0, 2 * Math.PI); c.stroke();
   }
   // scale bar
-  const bar = niceStep(V.span / 3 / V.zoom), px = bar * cam.sc;
+  const bar = niceStep(U.out(V.span / 3 / V.zoom)), px = U.in(bar) * cam.sc;
   c.strokeStyle = muted; c.lineWidth = 1; c.beginPath(); c.moveTo(w - 16 - px, h - 14); c.lineTo(w - 16, h - 14); c.stroke();
-  c.fillStyle = muted; c.textAlign = 'right'; c.fillText(bar >= 1 ? bar + ' m' : +(bar * 100).toFixed(1) + ' cm', w - 16, h - 20); c.textAlign = 'left';
+  c.fillStyle = muted; c.textAlign = 'right'; c.fillText(bar >= 1 ? bar + ' ' + U.sym : U.ft ? +(bar * 12).toFixed(1) + ' in' : +(bar * 100).toFixed(1) + ' cm', w - 16, h - 20); c.textAlign = 'left';
   updateCoord();
   $('#viewLegend').innerHTML = '<span><i style="border:2px solid var(--accent);border-radius:50%;width:10px;height:10px"></i>Source</span><span><i style="border:2px solid var(--trace2);width:10px;height:10px"></i>Load</span>' +
     '<span><i style="border:1.5px solid var(--ink);background:var(--ink);width:8px;height:8px"></i>Joined wire ends</span>' +
     ((S.model.tls || []).length ? '<span><i class="dash" style="border-color:var(--trace2)"></i>Transmission line</span>' : '') +
     ((S.model.objects || []).length ? '<span><i class="dash" style="border-color:var(--muted)"></i>House walls (not solved)</span><span>Metal roof: wire grid</span>' : '') +
     (fresh ? '<span>Wire colour: current, blue (low) to red (high)</span>' : '') +
-    (showGround ? '<span>Ground drawn ' + fmt(H, 1) + ' m below Z = 0 (add height)</span>' : '') +
+    (showGround ? '<span>Ground drawn ' + U.len(H, 1) + ' below Z = 0 (add height)</span>' : '') +
     (anySoil ? '<span><i class="dash" style="border-color:hsl(30 45% 48%)"></i>Dashed: in the soil</span>' : '');
 }
 
@@ -2593,8 +2716,8 @@ function drawView() {
   $('#edUndo').onclick = undo; $('#edRedo').onclick = redo; $('#edFit').onclick = edFit;
   $('#edFeed').onclick = () => { const f = feedPoint(); if (f) centreOn(f.p, Math.max(4 * f.len, MM.lambdaOf(+S.model.freq || 14) / 50)); };
   $('#edPlane').onchange = e => { setPlane(e.target.value); drawView(); };
-  $('#edOff').oninput = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { ED.offset = v; drawView(); } };
-  $('#edStep').oninput = e => { const v = parseFloat(e.target.value); if (v > 0) { ED.step = v; drawView(); } };
+  $('#edOff').oninput = e => { const v = U.num(e.target.value); if (Number.isFinite(v)) { ED.offset = v; drawView(); } };
+  $('#edStep').oninput = e => { const v = U.num(e.target.value); if (v > 0) { ED.step = v; drawView(); } };
   $('#edSnap').onchange = drawView; $('#showSeg').onchange = drawView; $('#showCur').onchange = drawView;
   $$('[data-vp]').forEach(b => { b.onclick = () => {
     foldPan(); [V.yaw, V.pitch] = VPS[b.dataset.vp];
@@ -3260,6 +3383,9 @@ function bestFor(i) {
   const b = S.opt.best; if (!b || S.opt.key !== JSON.stringify(S.opt.vars.map(varSpec).map(s => [s.type, s.idx, s.axis, s.end, s.field]))) return null;
   return b.vals[i];
 }
+// wire variables are lengths or positions in metres, shown in the display unit; load values keep their own units
+const vOut = (v, x) => (v.type === 'load' || x === '' || !Number.isFinite(+x) ? x : +U.out(+x).toFixed(4));
+const r6 = x => Math.round(x * 1e6) / 1e6;
 function renderVars() {
   const vs = S.opt.vars, m = S.model, dis = S.opt.running ? ' disabled' : '';
   $('#varEmpty').hidden = vs.length > 0;
@@ -3272,10 +3398,10 @@ function renderVars() {
       '<td><select id="v' + i + 'type" data-vi="' + i + '" data-f="type"' + dis + '>' + opt(VTYPES, v.type) + '</select></td>' +
       '<td><select id="v' + i + 'idx" data-vi="' + i + '" data-f="idx"' + dis + '>' + (items.length ? opt(items, v.idx) : '<option>none</option>') + '</select></td>' +
       '<td><select id="v' + i + 'detail" data-vi="' + i + '" data-f="detail"' + (VDETAIL[v.type].length < 2 || S.opt.running ? ' disabled' : '') + '>' + opt(VDETAIL[v.type], v.detail) + '</select></td>' +
-      '<td class="now">' + (Number.isFinite(now) ? r3(now) : '–') + '</td>' +
-      '<td>' + cellInput(v.min, 'id="v' + i + 'min" data-vi="' + i + '" data-f="min" inputmode="decimal"' + dis) + '</td>' +
-      '<td>' + cellInput(v.max, 'id="v' + i + 'max" data-vi="' + i + '" data-f="max" inputmode="decimal"' + dis) + '</td>' +
-      '<td class="best">' + (best !== null && best !== undefined ? r3(best) : '–') + '</td>' +
+      '<td class="now">' + (Number.isFinite(now) ? r3(vOut(v, now)) : '–') + '</td>' +
+      '<td>' + cellInput(vOut(v, v.min), 'id="v' + i + 'min" data-vi="' + i + '" data-f="min" inputmode="decimal"' + dis) + '</td>' +
+      '<td>' + cellInput(vOut(v, v.max), 'id="v' + i + 'max" data-vi="' + i + '" data-f="max" inputmode="decimal"' + dis) + '</td>' +
+      '<td class="best">' + (best !== null && best !== undefined ? r3(vOut(v, best)) : '–') + '</td>' +
       '<td class="x"><button type="button" data-vdel="' + i + '" aria-label="Delete variable ' + (i + 1) + '"' + dis + '>×</button></td></tr>';
   }).join('');
 }
@@ -3288,7 +3414,7 @@ $('#varTbl').addEventListener('change', e => {
     autoRange(v); renderVars();
   } else if (f === 'idx' || f === 'detail') { v[f] = f === 'idx' ? +t.value : t.value; autoRange(v); renderVars(); }
 });
-$('#varTbl').addEventListener('input', e => { const t = e.target; if (t.dataset.f === 'min' || t.dataset.f === 'max') S.opt.vars[+t.dataset.vi][t.dataset.f] = t.value; });
+$('#varTbl').addEventListener('input', e => { const t = e.target; if (t.dataset.f === 'min' || t.dataset.f === 'max') { const v = S.opt.vars[+t.dataset.vi]; v[t.dataset.f] = v.type === 'load' || !Number.isFinite(parseFloat(t.value)) ? t.value : r6(U.num(t.value)); } });
 $('#varTbl').addEventListener('click', e => { const b = e.target.closest('[data-vdel]'); if (!b) return; S.opt.vars.splice(+b.dataset.vdel, 1); renderVars(); });
 $('#addVar').onclick = () => { if (!S.model.wires.length) return; S.opt.vars.push(newVar('len-c', 0)); renderVars(); };
 $('#addVarLens').onclick = () => {
@@ -3442,7 +3568,8 @@ function renderNewSettings(keep) {
   const fields = WMStart.settings(kind).map(st => {
     if (st.options) return '<label class="fld"><span>' + st.label + '</span><select id="nP_' + st.id + '" data-np="' + st.id + '">' +
       st.options.map(([v, t]) => '<option value="' + v + '"' + (String(val(st.id, d[st.id])) === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
-    return '<label class="fld"><span>' + st.label + '</span><input id="nP_' + st.id + '" data-np="' + st.id + '" inputmode="decimal" style="width:7em" value="' + val(st.id, d[st.id]) + '"></label>';
+    const isLen = LEN_LABEL.test(st.label);
+    return '<label class="fld"><span>' + (isLen ? unitLabel(st.label) : st.label) + '</span><input id="nP_' + st.id + '" data-np="' + st.id + '" inputmode="decimal" style="width:7em" value="' + val(st.id, isLen ? U.val(d[st.id], 2) : d[st.id]) + '"></label>';
   });
   if (!T.noWire) {
     fields.push('<label class="fld"><span>Wire diameter (mm)</span><input id="nP_d" data-np="d" inputmode="decimal" style="width:6em" value="' + val('d', d.d) + '"></label>');
@@ -3458,9 +3585,9 @@ function readNewSettings() {
   for (const st of WMStart.settings(kind)) {
     const el = $('#nP_' + st.id);
     if (st.options) { p[st.id] = el.value; continue; }
-    const v = parseFloat(el.value);
+    const isLen = LEN_LABEL.test(st.label), v = isLen ? U.num(el.value) : parseFloat(el.value), sh = x => (isLen ? U.val(x, 2) + ' ' + U.sym : x);
     if (!Number.isFinite(v) || (st.min !== undefined && v < st.min) || (st.max !== undefined && v > st.max))
-      throw new Error(st.label.replace(/ \(.*\)$/, '') + ': enter a number' + (st.max !== undefined ? ' from ' + st.min + ' to ' + st.max : st.min !== undefined ? ' of at least ' + st.min : '') + '.');
+      throw new Error(st.label.replace(/ \(.*\)$/, '') + ': enter a number' + (st.max !== undefined ? ' from ' + sh(st.min) + ' to ' + sh(st.max) : st.min !== undefined ? ' of at least ' + sh(st.min) : '') + '.');
     p[st.id] = v;
   }
   if (!T.noWire) {
@@ -3668,13 +3795,14 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.17.3', SW_DATE = '2026-12-11';
+const SW_VERSION = '1.17.4', SW_DATE = '2026-12-11';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
   // calculated, turning slowly in the 3D editor, and later visits reopen the last tab
   let shared = null, linkErr = null;
   try { shared = await sharedModel(); } catch (e) { linkErr = e; }
+  applyUnitLabels();
   if (shared) openShared(shared); else loadModel(clone(EXAMPLES[0]));
   let tab = null; try { tab = localStorage.getItem('wm-tab'); } catch (e) {}
   showTab(shared ? 'view' : tab && $('[data-panel="' + tab + '"]') ? tab : 'view');

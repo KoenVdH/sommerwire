@@ -109,6 +109,11 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 
 <h3 id="h-files">Examples, opening and exporting</h3>
 <ul>
+  <li><b>Units</b> and <b>Colours</b>, at the top right, stay in this browser (with the takeoff angles of the Far field tab), so Sommerwire opens the way you left it.
+    <ul>
+      <li><b>Units</b>: lengths in <b>metres</b> or <b>feet</b>. In feet every coordinate, height, length, grid step and readout is shown and typed in feet; the 3D scale bar reads ft and in. Wire radius, diameter and insulation stay in millimetres, and cable loss in dB/100 m as on datasheets. The model itself always stays in metres: <code>.maa</code> files, share links and examples are the same in both units, so a file made in feet opens correctly for someone working in metres, and in MMANA-GAL. Expressions keep their meaning: <code>R</code> is the wavelength in the unit shown, so <code>R/4</code> is the same quarter wave in both, <code>F</code> is a foot and <code>I</code> an inch in both, and only the numbers that stand for a length are converted (<code>2+0.1*R</code> in metres reads <code>6.5617+0.1*R</code> in feet). Feet are shown to four decimals; a cell you do not edit keeps its exact metre value. (GitHub issue #35.)</li>
+      <li><b>Colours</b>: <b>Day</b> (light), <b>Night</b> (dark) or <b>Auto</b>, which follows the light or dark setting of your computer or phone.</li>
+    </ul></li>
   <li><b>New</b> starts a new design from one of the common antenna types, or from nothing at all, to draw it yourself:
     <ul>
       <li><b>Dipoles</b>: half-wave dipole, inverted V, off-centre-fed dipole (OCF) with a 4:1 balun.</li>

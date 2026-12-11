@@ -64,6 +64,8 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   the ground-mounted vertical with raised or buried, bare or insulated radials.
 - **Share links**: one button makes a link that opens your antenna, with its Calculate settings, for anyone. The
   model travels inside the link (after the `#`), so nothing is uploaded or stored.
+- **Metres or feet, day or night**: lengths shown and typed in metres or feet (files and links stay in metres;
+  `R/4` means the same quarter wave in both), and light, dark or automatic colours. Both choices stay in your browser.
 - A complete **Help** tab: how to use everything, the physics behind each model, sources, validation, limitations
   and open questions.
 
