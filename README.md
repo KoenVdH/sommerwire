@@ -36,7 +36,9 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   insulated, over real ground with Sommerfeld; wires through the surface are split there automatically. An **Add
   radials** tool in the 3D editor lays a fan of radials at any height or depth.
 - **Buildings**: a house beside the antenna with a metal roof as a wire grid, rain gutters and downpipes to earth.
-- **Far field**: azimuth and elevation plots, horizontal/vertical/total polarization, a rotatable 3D pattern.
+- **Far field**: azimuth and elevation plots, horizontal/vertical/total polarization, a rotatable 3D pattern, and gain
+  at takeoff angles line by line: RDF, mean gain for DX (5–30°) and NVIS (60–90°), over a window of your own
+  (elevations, optionally azimuths), and at elevations you choose.
 - **Antenna efficiency**: radiated share of the feed-point power, with the losses in wires, insulation, each load,
   transmission lines and the ground (checked against NEC-2); also over a frequency sweep.
 - **Feed line from the radio**: a coax library (RG-58 to Ecoflex 15) or your own cable; impedance, SWR and system

@@ -165,6 +165,8 @@ td.choke { white-space: nowrap; }
 .hstat { display: inline-flex; align-items: center; gap: 5px; font-family: var(--f-body); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
 .hstat.bad { color: var(--bad); } .hstat.warn { color: var(--warn); } .hstat.good { color: var(--good); }
 table.results.heat td.nm { white-space: normal; min-width: 14em; font-family: var(--f-body); }
+#patFig td:first-child { font-family: var(--f-body); font-weight: 600; }
+#patFig td:last-child { white-space: normal; min-width: 16em; width: 100%; font-family: var(--f-body); color: var(--muted); }
 table.results.heat tr.h-hot td.t { color: var(--bad); font-weight: 700; } table.results.heat tr.h-warm td.t { color: var(--warn); font-weight: 700; }
 table.results.heat tr.h-hot td { background: color-mix(in srgb, var(--bad) 10%, transparent); } td.choke select { width: auto; margin-right: 3px; } td.choke input { width: 4.2em; margin-right: 3px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
@@ -515,7 +517,16 @@ footer a { color: var(--accent); }
       </div>
       <div class="legend" id="patLegend"></div>
       <p class="hint" id="patPol"></p>
-      <p class="hint" id="patFig"></p>
+      <h3 id="toHead">Gain at takeoff angles</h3>
+      <div class="row">
+        <label class="fld"><span>Gain at elevations (°)</span><input id="toAt" spellcheck="false" autocomplete="off" title="One or more elevations, separated by commas: the gain at each, toward the azimuth of maximum gain"></label>
+        <label class="fld"><span>Your window: elevation from (°)</span><input id="toE1" inputmode="decimal" style="width:5em"></label>
+        <label class="fld"><span>to (°)</span><input id="toE2" inputmode="decimal" style="width:5em"></label>
+        <label class="fld"><span>Azimuth from (°)</span><input id="toA1" inputmode="decimal" style="width:5em" title="Leave empty for all round"></label>
+        <label class="fld"><span>to (°)</span><input id="toA2" inputmode="decimal" style="width:5em" title="Leave empty for all round; counter-clockwise from the first"></label>
+      </div>
+      <div class="tscroll"><table class="results" id="patFig"></table></div>
+      <p class="hint">Mean gains are the radiated power averaged over the window and divided by its solid angle, as an isotropic antenna would have it (dBi). Your window needs both elevations; leave the azimuths empty for all round, or give them counter-clockwise (−30 to 30 is ±30° around the +X axis). Changing it recalculates; the gains at single elevations come from the elevation plot without recalculating.</p>
       <p class="hint">Scale: dB relative to the maximum, rings at −3, −6, −10, −20 and −30 dB. Azimuth 0° is the +X axis, counter-clockwise, matching the top view.</p>
     </div>
     <div class="card">
@@ -1036,7 +1047,7 @@ self.onmessage = (e) => {
     return;
   }
   try {
-    if (kind === 'calc') self.postMessage({ id, ok: true, data: pack(model, f, z => self.postMessage({ id, progress: z })) });
+    if (kind === 'calc') self.postMessage({ id, ok: true, data: pack(model, f, z => self.postMessage({ id, progress: z }), e.data.wins) });
     else if (kind === 'sweep') {
       const fl = e.data.freqs || Array.from({ length: n }, (_, i) => (n === 1 ? from : from + (to - from) * i / (n - 1)));
       const pts = [];
@@ -1072,9 +1083,9 @@ function meshHeights(r) {
   return { feed: p ? p[2] : null, feedAt: r.sources[0].spec, top, topAt: topWire === null ? '' : 'w' + (topWire + 1) };
 }
 // early(z): the impedance part, sent before the far field is sampled
-function pack(model, f, early) {
+function pack(model, f, early, wins) {
   const g = model.ground.type;
-  const a = MM.analyze(model, f, { eff: true, hv: true, zmatrix: true, early: early && (e => early({ early: true, f, R: e.R, X: e.X, swr: e.swr, z0: e.z0,
+  const a = MM.analyze(model, f, { eff: true, hv: true, zmatrix: true, wins, early: early && (e => early({ early: true, f, R: e.R, X: e.X, swr: e.swr, z0: e.z0,
     feed: e.feed, xfmr: e.xfmr, tuner: e.tuner, N: e.res.N, nseg: e.res.mesh.segs.length, ground: g, heights: meshHeights(e.res),
     wireSegments: e.res.mesh.wireSegs.map(list => list.length) })) });
   const r = a.res;
@@ -1138,7 +1149,7 @@ function job(msg, onProgress, w) {
         };
         return tick();
       }
-      if (msg.kind === 'calc') return resolve(fallback.pack(msg.model, msg.f));
+      if (msg.kind === 'calc') return resolve(fallback.pack(msg.model, msg.f, undefined, msg.wins));
       if (msg.kind === 'sweep') {
         const pts = [];
         for (const fi of msg.freqs) { const a = MM.analyze(msg.model, fi, { eff: true }); pts.push({ f: fi, R: a.R, X: a.X, swr: a.swr, gain: a.gain, fb: a.fb, el: a.el, approx: a.approx, eff: fallback.effPt(a.eff), feed: fallback.feedPt(a.feed), xf: a.xfmr && { eta: a.xfmr.eta }, tun: fallback.tunPt(a.tuner) }); }
@@ -1168,12 +1179,64 @@ function polLabel(r) {
   const v = 1 - h, big = Math.max(h, v), side = h >= v ? 'H' : 'V';
   return big >= 0.8 ? (side === 'H' ? 'Horizontal' : 'Vertical') : big >= 0.6 ? 'Mostly ' + side : 'Mixed H+V';
 }
-// RDF and the mean gain at low and high elevation, from the sky integral (after an idea of Joeri Van Dooren, PR #20)
+// the takeoff-angle figures on the Far field tab, line per line: RDF, the mean gain at DX (5–30°) and NVIS (60–90°)
+// elevations, from the sky integral (after an idea of Joeri Van Dooren, PR #20), the mean gain over a window of your
+// own, and the gain at elevations of your own toward the azimuth of maximum gain (GitHub issue #37)
+const TAKEOFF = { at: '10, 20', e1: '', e2: '', a1: '', a2: '' };
+try { Object.assign(TAKEOFF, JSON.parse(localStorage.getItem('sw-takeoff') || '{}')); } catch (e) { /* storage blocked */ }
+const numOrNull = v => (String(v).trim() === '' || !Number.isFinite(+v) ? null : +v);
+// the window of your own as the engine takes it, or null when it is not filled in (or not valid)
+function takeoffWindow() {
+  const e1 = numOrNull(TAKEOFF.e1), e2 = numOrNull(TAKEOFF.e2), a1 = numOrNull(TAKEOFF.a1), a2 = numOrNull(TAKEOFF.a2);
+  if (e1 === null || e2 === null) return null;
+  const lo = Math.max(-90, Math.min(e1, e2)), hi = Math.min(90, Math.max(e1, e2));
+  if (!(hi > lo)) return null;
+  return { el: [lo, hi], az: a1 !== null && a2 !== null && ((a2 - a1) % 360 + 360) % 360 ? [a1, a2] : null };
+}
+const takeoffAngles = () => String(TAKEOFF.at).split(/[,;\s]+/).map(numOrNull).filter(v => v !== null && v >= -90 && v <= 90).slice(0, 8);
+// gain (dBi) at elevation e toward the azimuth of maximum gain, from the 1° elevation cut
+function gainAtElevation(r, e) {
+  const c = r.cutEl; if (!c || !c.length) return null;
+  if (r.ground > 0 && e < 0) return null;
+  const t = e >= 0 ? e : 360 + e, i = Math.floor(t), k = t - i, a = c.find(q => q[0] === i), b = c.find(q => q[0] === i + 1);
+  if (!a) return null;
+  return b && k > 0 ? a[1] + (b[1] - a[1]) * k : a[1];
+}
 function patternFigures(r) {
-  const e = r.eff; if (!e || r.rdf == null) return '';
-  const ap = e.approx ? '≈ ' : '', g = x => x > 0 ? ap + fmt(MM.dB(x), 2) + ' dBi' : '–';
-  return 'RDF ' + ap + fmt(r.rdf, 2) + ' dB: maximum gain over the average gain over all directions (' + g(e.avg) + ').' +
-    (e.low != null ? ' Mean gain at 5–30° elevation ' + g(e.low) + ', at 60–90° ' + g(e.high) + '.' : '');
+  const el = $('#patFig'); if (!el) return;
+  const e = r && r.eff;
+  if (!r || !e || r.rdf == null) { el.innerHTML = ''; return; }
+  const ap = e.approx ? '≈ ' : '', g = x => x > 0 ? ap + fmt(MM.dB(x), 2) + ' dBi' : '–', deg = v => fmt(v, v % 1 ? 1 : 0) + '°';
+  const rows = [['RDF', 'all', 'all', ap + fmt(r.rdf, 2) + ' dB', 'Receiving directivity factor: the maximum gain over the average gain over all directions (' + g(e.avg) + '). For receiving in noise from all directions.']];
+  if (e.low != null) {
+    rows.push(['DX', '5–30°', 'all round', g(e.low), 'Mean gain at low angles, for long-distance (DX) paths.']);
+    rows.push(['NVIS', '60–90°', 'all round', g(e.high), 'Mean gain at high angles: near-vertical incidence skywave, for short distances up to a few hundred km.']);
+  }
+  const w = r.win, wv = e.wins && e.wins[0];
+  if (w) rows.push(['Your window', deg(w.el[0]) + ' to ' + deg(w.el[1]), w.az ? deg(w.az[0]) + ' to ' + deg(w.az[1]) : 'all round', wv != null ? g(wv) : '–', 'Mean gain over the elevations' + (w.az ? ' and azimuths (counter-clockwise from the first)' : '') + ' you set.']);
+  for (const a of takeoffAngles()) {
+    const v = gainAtElevation(r, a);
+    rows.push(['Takeoff ' + deg(a), deg(a), deg(r.az) + ' (main)', v != null ? ap + fmt(v, 2) + ' dBi' : '–', 'Gain at this elevation toward the azimuth of maximum gain.']);
+  }
+  el.innerHTML = '<thead><tr><th>Figure</th><th>Elevation</th><th>Azimuth</th><th>Gain</th><th>What it means</th></tr></thead><tbody>' +
+    rows.map(() => '<tr><td></td><td></td><td></td><td></td><td></td></tr>').join('') + '</tbody>';
+  el.querySelectorAll('tbody tr').forEach((tr, i) => tr.querySelectorAll('td').forEach((td, j) => { td.textContent = rows[i][j]; }));
+}
+// the takeoff inputs: kept in this browser; a new window recalculates, new single elevations only redraw
+{
+  const ids = { toAt: 'at', toE1: 'e1', toE2: 'e2', toA1: 'a1', toA2: 'a2' };
+  let tTimer = null;
+  Object.entries(ids).forEach(([id, k]) => {
+    const inp = $('#' + id); inp.value = TAKEOFF[k];
+    inp.addEventListener('input', () => {
+      const before = JSON.stringify(takeoffWindow());
+      TAKEOFF[k] = inp.value;
+      try { localStorage.setItem('sw-takeoff', JSON.stringify(TAKEOFF)); } catch (e) { /* storage blocked */ }
+      if (k === 'at') { patternFigures(S.last); return; }
+      if (JSON.stringify(takeoffWindow()) === before || !S.last) return;
+      clearTimeout(tTimer); tTimer = setTimeout(() => calculate(), 600);
+    });
+  });
 }
 function polTitle(r) {
   const h = r.eff && r.eff.hShare;
@@ -1232,7 +1295,7 @@ function renderReadout(early) {
   set('#roPol', polLabel(r));
   $('#roPol').title = polTitle(r);
   $('#patPol').textContent = r.eff && r.eff.hShare != null ? polTitle(r) : '';
-  $('#patFig').textContent = patternFigures(r);
+  patternFigures(r);
 }
 
 /* ---------------- tables ---------------- */
@@ -1567,8 +1630,9 @@ async function calculate(opts) {
     // the impedance part arrives first; show it only if the far field takes long enough to notice
     let earlyTimer = null;
     const early = live ? undefined : z => { earlyTimer = setTimeout(() => { renderReadout(z); setStatus('busy', 'Solved: ' + z.nseg + ' segments. Sampling the far field…'); }, 150); };
-    const r = await job({ kind: 'calc', model, f: S.calcFreq }, early).finally(() => clearTimeout(earlyTimer));
-    r.name = S.model.name; r.ms = performance.now() - t0;
+    const win = takeoffWindow();
+    const r = await job({ kind: 'calc', model, f: S.calcFreq, wins: win ? [win] : [] }, early).finally(() => clearTimeout(earlyTimer));
+    r.name = S.model.name; r.ms = performance.now() - t0; r.win = win;
     S.last = r;
     let now = null; try { now = JSON.stringify(numericModel()); } catch (e) { now = null; }
     S.dirty = now !== key;
@@ -3604,7 +3668,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.17.2', SW_DATE = '2026-12-11';
+const SW_VERSION = '1.17.3', SW_DATE = '2026-12-11';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

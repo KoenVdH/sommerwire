@@ -2585,7 +2585,8 @@
   // field lies horizontal in space, from the same samples (after an idea of Joeri Van Dooren, PR #13). The theta
   // component is vertical in space only at the horizon; toward the zenith it turns horizontal, so a low dipole's
   // upward radiation counts as horizontal, as it is.
-  function radiatedRatio(res, pat, full) {
+  // wins: extra windows [{ el: [e1, e2], az: [a1, a2] or null for all round }], each returned with its mean gain
+  function radiatedRatio(res, pat, full, wins) {
     const lam = res.mesh.lambda; let zmax = 0, rmax = 0;
     res.mesh.halves.forEach(h => { zmax = Math.max(zmax, Math.abs(h.mid[2])); rmax = Math.max(rmax, Math.hypot(h.mid[0], h.mid[1])); });
     const r2d = 180 / Math.PI;
@@ -2600,13 +2601,27 @@
     // over ground, the mean gain at low (5-30 deg) and high (60-90 deg) elevation: power summed in linear gain over the
     // window and divided by its solid angle (after an idea of Joeri Van Dooren, PR #20)
     const win = full ? null : { low: [5, 30, 0, 0], high: [60, 90, 0, 0] };
+    const extra = (wins || []).map(x => ({ e: x.el, az: x.az || null, p: 0, s: 0 }));
     for (let i = 0; i < ne; i++) {
       const e = e0 + (i + 0.5) * de, ce = Math.cos(e * r), m = Math.max(16, Math.ceil(na * ce)), dm = 360 / m;
       const azs = new Float64Array(m); for (let j = 0; j < m; j++) azs[j] = (j + 0.5) * dm;
       // the theta field leans with the elevation: only cos(el) of it is vertical in space, the rest is horizontal
       const c2 = ce * ce; let rh = 0, rv = 0;
-      pat.ring(e, azs, (j, g) => { rh += g.h + g.v * (1 - c2); rv += g.v * c2; });
+      // the windows this ring reaches into, with the part of the ring's elevation band inside each
+      const inX = extra.map(x => [x, Math.max(0, Math.min(e + de / 2, x.e[1]) - Math.max(e - de / 2, x.e[0])) / de]).filter(q => q[1] > 0);
       const w = ce * de * r * dm * r;
+      pat.ring(e, azs, (j, g) => {
+        rh += g.h + g.v * (1 - c2); rv += g.v * c2;
+        for (const [x, ov] of inX) if (!x.az) { x.p += ov * g.tot * w; x.s += ov * w; }
+      });
+      // a window with azimuth limits gets its own samples, at most 1 degree apart, so its edges and nulls are resolved
+      for (const [x, ov] of inX) {
+        if (!x.az) continue;
+        const span = ((x.az[1] - x.az[0]) % 360 + 360) % 360 || 360, n = Math.max(4, Math.ceil(span / Math.min(1, dm))), da2 = span / n;
+        const a2 = new Float64Array(n); for (let j = 0; j < n; j++) a2[j] = ((x.az[0] + (j + 0.5) * da2) % 360 + 360) % 360;
+        const w2 = ov * ce * de * r * da2 * r;
+        pat.ring(e, a2, (j, g) => { x.p += g.tot * w2; x.s += w2; });
+      }
       sum += (rh + rv) * w; sh += rh * w; sv += rv * w;
       // a ring that straddles a window edge counts for the part of it inside the window
       if (win) for (const x of [win.low, win.high]) {
@@ -2616,16 +2631,16 @@
     }
     const mean = x => x && x[3] > 0 ? x[2] / x[3] : null;
     return { ratio: sum / (4 * Math.PI), coarse: ne < ne0 || na < na0, h: sh + sv > 0 ? sh / (sh + sv) : null,
-      low: mean(win && win.low), high: mean(win && win.high) };
+      low: mean(win && win.low), high: mean(win && win.high), wins: extra.map(x => (x.s > 0 ? x.p / x.s : null)) };
   }
-  function efficiency(res, pat, model, wantHV) {
+  function efficiency(res, pat, model, wantHV, wins) {
     const Pin = res.Pin, L = res.loss || { wire: 0, ins: 0, loads: [], lines: [] };
     const pl = L.loads.reduce((a, x) => a + x.P, 0), pt = L.lines.reduce((a, x) => a + x, 0);
     const lossed = L.wire + L.ins + pl + pt, rest = Pin - lossed;
     const gt = (model.ground || {}).type | 0;
     let rad = rest, ground = 0, intRatio = null, coarse = false, hShare = null;
     // the sky integral, when it is needed for the ground loss, or for the H/V split of a single calculation
-    const sky = Pin > 0 && ((gt === 2 && !(res.mirrorMix && pat.ratio !== null)) || wantHV) ? radiatedRatio(res, pat, gt === 0) : null;
+    const sky = Pin > 0 && ((gt === 2 && !(res.mirrorMix && pat.ratio !== null)) || wantHV) ? radiatedRatio(res, pat, gt === 0, wins) : null;
     if (sky) hShare = sky.h;
     if (gt === 2 && Pin > 0) {
       // with mirror currents the answer is approximate anyway: reuse the power check the pattern already made
@@ -2638,7 +2653,7 @@
     return { Pin, eff: fr(rad), rad: fr(rad), wire: fr(L.wire), ins: fr(L.ins), loads: L.loads.map(x => ({ pos: x.pos, f: fr(x.P), I: x.I, Z: x.Z, choke: x.choke })),
       load: fr(pl), line: fr(pt), ground: fr(ground), approx: !!res.mirrorMix || coarse, coarse, realGround: gt === 2, hShare,
       // the average gain over all directions (4 pi, nothing below the ground), and the mean gains of two elevation windows
-      avg: sky ? sky.ratio : null, low: sky ? sky.low : null, high: sky ? sky.high : null };
+      avg: sky ? sky.ratio : null, low: sky ? sky.low : null, high: sky ? sky.high : null, wins: sky ? sky.wins : null };
   }
 
   // opts.early(a): called with the impedance, feed line, unun and tuner as soon as they are known, before the far
@@ -2716,7 +2731,7 @@
     if (res.mirrorMix) res.warnings.push(capDb > 0
       ? 'Gain is approximate and was limited: the currents are solved over a perfect mirror while the pattern uses real-ground reflection. The pattern held ' + pat.ratio.toFixed(2) + ' times the input power, which is impossible, so all gains were lowered by ' + capDb.toFixed(1) + ' dB to make radiated power equal input power. The real gain is lower still, because the soil absorbs power. Impedance and SWR are those over the perfect mirror.'
       : 'Gain is approximate: the currents are solved over a perfect mirror while the pattern uses real-ground reflection, as MMANA-GAL does. Close to the ground this overstates gain.');
-    const eff = opts && opts.eff ? efficiency(res, pat, model, !!opts.hv) : null;
+    const eff = opts && opts.eff ? efficiency(res, pat, model, !!opts.hv, opts.wins) : null;
     return {
       res, pat, f, R: s0.R, X: s0.X, swr, z0, approx: !!res.mirrorMix, capDb, eff, feed, xfmr, tuner,
       // receiving directivity factor (W8JI): maximum gain over the average gain over all directions, as EZNEC's average
