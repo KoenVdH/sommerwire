@@ -13,7 +13,7 @@ function solve(m, f, ground) {
   return { s: r.sources[0], low: Math.min(...wires.flatMap(w => [w.z1, w.z2])) };
 }
 
-for (const kind of S.ORDER.filter(k => !['empty', 'efrw', 'efhw', 'moxon', 'vee', 'rhombic'].includes(k))) {
+for (const kind of S.ORDER.filter(k => !['empty', 'efrw', 'efhw', 'moxon', 'vee', 'rhombic', 'lpda', 'helix'].includes(k))) {
   test(kind + ' starts at resonance on 20 m over real ground', () => {
     const m = S.build(kind, { f: 14.175, ground: real });
     assert.ok(m.tuned);

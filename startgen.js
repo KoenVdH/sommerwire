@@ -59,6 +59,20 @@
   const Kt = (name, k, note) => K(name, 't', note, (p, t) => wl(k * t));
   const Kl = (name, s, note) => K(name, s, note, p => wl(+p[s]));
 
+  /* Log-periodic dipole array after R. L. Carrel, "Analysis and design of the log-periodic dipole antenna" (1961), with
+     the corrections of P. C. Butson and G. T. Thompson (1976), as the ARRL Antenna Book gives them: elements Ln = L1·τⁿ
+     and spacings dn = 2σ·Ln, the longest half a wavelength at the lowest frequency, as many elements as the structure
+     bandwidth needs, Bs = B·(1.1 + 7.7(1 − τ)²·cot α) with cot α = 4σ/(1 − τ), and the feeder impedance that gives the
+     wanted input resistance R0 from the mean impedance of the elements, Za = 120(ln(L/d) − 2.25), with σ' = σ/√τ. */
+  const sigmaOpt = tau => Math.max(0.03, 0.258 * tau - 0.066);
+  function lpdaDesign(p) {
+    const tau = +p.tau, sig = +p.sigma > 0 ? +p.sigma : sigmaOpt(tau), B = Math.max(1.05, +p.fhi / p._f);
+    const cot = 4 * sig / (1 - tau), Bs = B * (1.1 + 7.7 * (1 - tau) * (1 - tau) * cot);
+    const n = Math.min(40, Math.max(3, Math.ceil(1 + Math.log(Bs) / Math.log(1 / tau))));
+    const Lmid = 0.5 * p._lam * Math.pow(tau, (n - 1) / 2), Za = 120 * (Math.log(Lmid / p._d) - 2.25), R0 = +p.r0 || 50;
+    const k = R0 / (8 * (sig / Math.sqrt(tau)) * Za), z0 = R0 * k + R0 * Math.sqrt(k * k + 1);
+    return { tau, sig, n, z0: Math.round(z0 * 10) / 10, R0 };
+  }
   const TYPES = {
     dipole: {
       group: 'Dipoles', label: 'Half-wave dipole',
@@ -235,6 +249,58 @@
         ], src: 'w1c' };
       }
     },
+    lpda: {
+      group: 'Beams', label: 'Log-periodic dipole array (LPDA)',
+      height: num('h', 'Boom height (m)', 10, 0.1),
+      fields: [num('fhi', 'Highest frequency (MHz)', 30, 0.1), num('tau', 'Scale factor τ (each element this times the one behind it)', 0.9, 0.8, 0.97),
+        num('sigma', 'Spacing factor σ (0 = optimum for τ)', 0.06, 0, 0.22), sel('r0', 'Feed', '200', [['200', '200 Ω, through a 4:1 balun'], ['50', '50 Ω, direct']])],
+      hint: 'A broadband beam from the design frequency (its lowest) to the highest frequency you set, after Carrel\'s design method as the ARRL Antenna Book gives it: dipoles that shrink by τ from the back to the front, spaced 2σ times their length, fed at the shortest element and joined by a feeder line that crosses over between neighbours (transmission lines with Reversed set). The boom runs along X and it beams towards +X. Larger τ and σ give more gain and a longer boom; σ = 0 takes Carrel\'s optimum for the τ. The feeder impedance is chosen for 200 Ω through a 4:1 balun (ideal, Balun 4 on the source), which gives a feeder of some 250–350 Ω and an SWR below about 1.6 over the band; fed directly for 50 Ω, thin wire elements need a feeder near 55 Ω, and then the array shows deep dips in its impedance at some frequencies (NEC-2 finds the same). Sweep it over the band: impedance and gain stay roughly level, with ripples.',
+      build(p) {
+        const D = lpdaDesign(p), wires = [], tls = [];
+        for (let k = 0; k < D.n; k++) {
+          const L = 0.5 * Math.pow(D.tau, k), x = wl(2 * D.sig * 0.5 * (1 - Math.pow(D.tau, k)) / (1 - D.tau));
+          wires.push(W([x, wl(-L / 2), p.h], [x, wl(L / 2), p.h]));
+          if (k) tls.push({ p1: 'w' + k + 'c', p2: 'w' + (k + 1) + 'c', z0: D.z0, vf: 1, len: wl(2 * D.sig * 0.5 * Math.pow(D.tau, k - 1)), rev: true });
+        }
+        return { wires, tls, src: 'w' + D.n + 'c', ratio: D.R0 / 50 };
+      },
+      // written by hand: the element lengths and spacings are powers of τ, which no straight-line fit can find
+      paramOut(p) {
+        const D = lpdaDesign(p), wires = [], tls = [];
+        const xs = k => (k === 0 ? '0' : k === 1 ? '2*Sig*Len' : '2*Sig*Len*(1-Tau^' + k + ')/(1-Tau)'), hl = k => (k === 0 ? 'Len/2' : k === 1 ? 'Len*Tau/2' : 'Len*Tau^' + k + '/2');
+        for (let k = 0; k < D.n; k++) {
+          wires.push({ x1: xs(k), y1: '-' + hl(k), z1: 'Hgt', x2: xs(k), y2: hl(k), z2: 'Hgt' });
+          if (k) tls.push({ p1: 'w' + k + 'c', p2: 'w' + (k + 1) + 'c', z0: D.z0, vf: 1, len: k === 1 ? '2*Sig*Len' : k === 2 ? '2*Sig*Len*Tau' : '2*Sig*Len*Tau^' + (k - 1), rev: true });
+        }
+        return { wires, tls, params: [
+          { name: 'Hgt', value: String(r4(p.h)), kind: 'length', note: 'height of the boom' },
+          { name: 'Len', value: '0.5*R', kind: 'length', note: 'length of the longest element (half a wavelength at the lowest frequency)' },
+          { name: 'Tau', value: String(r6(D.tau)), kind: 'number', note: 'scale factor: each element is Tau times the one behind it' },
+          { name: 'Sig', value: String(r6(D.sig)), kind: 'number', note: 'spacing factor: the spacing behind an element is 2·Sig times its length' }] };
+      }
+    },
+    helix: {
+      group: 'Beams', label: 'Axial-mode helix',
+      height: num('h', 'Height of the axis (m)', 5, 0.1), ratio: 4,
+      // segments of at most λ/20, no tapering: two per turn segment and per grid line, which NEC-2 shows is within 0.2 dB of finer ones
+      seg: { dm1: 20, dm2: 20, sc: 1, ec: 1 },
+      knobs: [Kh('height of the axis'), Kl('Circ', 'circ', 'circumference of the helix; the turn spacing (same pitch angle) and the ground plate follow')],
+      fields: [num('turns', 'Turns', 10, 2, 30, 1), num('circ', 'Circumference (λ)', 1.1, 0.75, 1.33), num('pitch', 'Pitch angle (°)', 12.5, 5, 20, 0.5),
+        num('gp', 'Ground plate size (λ, square)', 0.8, 0.5, 1.5), num('gap', 'Start of the helix in front of the plate (λ)', 0.05, 0.01, 0.15), sel('sense', 'Winding', 'right', [['right', 'Right-hand (right-hand circular polarization)'], ['left', 'Left-hand']])],
+      hint: 'A helix of wire in front of a ground plate, after J. D. Kraus: with a circumference near one wavelength (0.75–1.33 λ) it radiates along its axis (+X here) in circular polarization, right-hand for a right-hand winding. The ground plate is a square wire grid; a short straight wire runs from it to the start of the helix and is fed at the plate, and its length (the start of the helix in front of the plate) sets much of the feed impedance. 10 turns of 0.008 λ conductor at 1.1 λ circumference and 12.5° give about 12.8 dBi and a beamwidth near 30°, as NEC-2 finds too; Kraus\'s simple gain formula promises some 3–4 dB more. More turns and a thicker conductor give more gain. The feed is about 160 − j80 Ω, so a quarter-wave transformer or a flattened first turn brings it to 50 Ω: Balun 4 on the source stands for that (ideal). Polarization here reads Mixed H+V, as a circularly polarized wave has equal H and V. About 800 segments.',
+      // the grid keeps its number of lines when the circumference is varied, so the wires stay a straight-line function of it
+      prep(p) { p._gn = Math.max(2, Math.round(p.gp / 2 / (p.circ / (4 * Math.PI)))); },
+      build(p) {
+        const a = p.circ / (2 * Math.PI), S = p.circ * Math.tan(rad(p.pitch)), g = +p.gap || 0.05, per = 16, sg = p.sense === 'left' ? -1 : 1;
+        const pt = phi => [wl(g + S * phi / (2 * Math.PI)), wl(a * Math.cos(phi)), add(p.h, wl(sg * a * Math.sin(phi)))];
+        const wires = [W([0, wl(a), p.h], pt(0))];
+        for (let i = 0; i < p.turns * per; i++) wires.push(W(pt(2 * Math.PI * i / per), pt(2 * Math.PI * (i + 1) / per)));
+        // the ground plate: a square grid in the plane x = 0 with lines a/2 apart, so the start of the helix sits on a node
+        const hh = a / 2, n = p._gn || Math.max(2, Math.round(p.gp / 2 / hh)), q = (i, j) => [0, wl(i * hh), add(p.h, wl(j * hh))];
+        for (let i = -n; i <= n; i++) for (let j = -n; j < n; j++) wires.push(W(q(i, j), q(i, j + 1)), W(q(j, i), q(j + 1, i)));
+        return { wires, src: 'w1b' };
+      }
+    },
     hexbeam: {
       group: 'Beams', label: 'Hexbeam',
       height: num('h', 'Height (m)', 10, 0.1), tune: true, lone: 'free',
@@ -303,7 +369,7 @@
       build() { return { wires: [], src: null }; }
     }
   };
-  const ORDER = ['dipole', 'invv', 'ocf', 'efhw', 'efrw', 'vertical', 'fiveeighth', 'jpole', 'gvert', 'invl', 'loop', 'delta', 'yagi', 'moxon', 'hexbeam', 'quad', 'vee', 'rhombic', 'empty'];
+  const ORDER = ['dipole', 'invv', 'ocf', 'efhw', 'efrw', 'vertical', 'fiveeighth', 'jpole', 'gvert', 'invl', 'loop', 'delta', 'yagi', 'moxon', 'hexbeam', 'quad', 'lpda', 'helix', 'vee', 'rhombic', 'empty'];
 
   // the settings of a type, with their defaults (some depend on the wavelength)
   function settings(kind) {
@@ -322,6 +388,8 @@
     // beams on VHF and UHF are usually aluminium tube, everything else copper wire
     const beam = ['yagi', 'moxon', 'quad'].includes(kind) && L < 7;
     p.d = beam ? 6 : 2; p.mat = beam ? MAT_ALU : MAT_COPPER;
+    if (kind === 'lpda') { p.fhi = Math.round(2.1 * f * 100) / 100; p.d = L < 7 ? 6 : 2; p.mat = L < 7 ? MAT_ALU : MAT_COPPER; p.h = Math.min(10, Math.max(3, Math.round(L * 10) / 10)); }
+    if (kind === 'helix') { p.d = Math.max(0.5, Math.round(L * 8 * 2) / 2); p.mat = MAT_COPPER; p.h = Math.min(10, Math.max(2, Math.round(L * 10) / 10)); }
     // the fixed proportions of the beams, as settings so that they can become design parameters
     if (kind === 'yagi') Object.assign(p, { _kr: 1.05, _kd: 0.945, _s1: p.els === '2' ? 0.15 : 0.2, _s2: 0.35 });
     if (kind === 'quad') p._sp = 0.1;
@@ -347,6 +415,7 @@
     return {
       wires: g.wires.map(w => ({ x1: v(w.p1[0]), y1: v(w.p1[1]), z1: v(w.p1[2]), x2: v(w.p2[0]), y2: v(w.p2[1]), z2: v(w.p2[2]), r: p._d / 2, seg: -1 })),
       sources: g.src ? [{ pos: g.src, phase: 0, mag: 1, ratio: 1 }] : [], loads: (g.loads || []).map(l => Object.assign({}, l)),
+      tls: (g.tls || []).map(x => Object.assign({}, x, { len: lam(p, x.len) })),
       seg: TYPES[kind].seg || { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: p.mat | 0, ground,
       ins: g.ins ? Object.assign({}, g.ins, { wires: insList(g.ins.wires, g.wires.length) }) : null
     };
@@ -524,7 +593,9 @@
   // the model for the New dialog: p holds the settings plus f (MHz), d (wire diameter, mm), mat, ground
   function build(kind, p0) {
     const T = TYPES[kind], f = +p0.f, L = 299.792458 / f;
-    const p = Object.assign(defaults(kind, f), p0, { _lam: L, _d: (+p0.d || 2) / 1000 });
+    const p = Object.assign(defaults(kind, f), p0, { _lam: L, _f: f });
+    p._d = (+p.d || 2) / 1000;
+    if (T.prep) T.prep(p);
     const ground = Object.assign({ type: 0, height: 0, eps: 13, sigma: 0.005, nf: 'sommerfeld' }, p0.ground || {});
     let t = 1, t0 = 1, tuned = false, coil = 0;
     if (!T.noWire) {
@@ -544,14 +615,15 @@
       const low = lowest(kind, p, t, t0);
       if (!buried && ground.type !== 0 && low < 0.04) throw new Error('At ' + f + ' MHz part of this antenna would reach into the ground: raise it, or change the angle or slope.');
     }
-    const g = layout(kind, p, t, t0), pm = T.noWire || p0.numbers ? null : parametric(kind, p, t, t0);
-    const wire = String(r4((+p0.d || 2) / 2));
+    const g = layout(kind, p, t, t0), pm = T.noWire || p0.numbers ? null : T.paramOut ? T.paramOut(p, t, t0) : parametric(kind, p, t, t0);
+    const wire = String(r4(p._d * 1000 / 2));
     return {
       tuned, params: pm ? pm.params : [],
       wires: pm ? pm.wires.map(w => Object.assign(w, { r: wire, seg: '-1' }))
         : g.wires.map(w => ({ x1: text(w.p1[0]), y1: text(w.p1[1]), z1: text(w.p1[2]), x2: text(w.p2[0]), y2: text(w.p2[1]), z2: text(w.p2[2]), r: wire, seg: '-1' })),
-      sources: g.src ? [{ pos: g.src, phase: 0, mag: 1, ratio: T.ratio || 1 }] : [],
+      sources: g.src ? [{ pos: g.src, phase: 0, mag: 1, ratio: g.ratio || T.ratio || 1 }] : [],
       loads: (g.loads || []).map(l => Object.assign({}, l)),
+      tls: pm && pm.tls ? pm.tls : (g.tls || []).map(x => Object.assign({}, x, { len: text(P(x.len)) })),
       material: p.mat | 0, seg: T.seg ? Object.assign({}, T.seg) : undefined,
       ins: g.ins ? Object.assign({}, g.ins) : null
     };

@@ -3770,6 +3770,7 @@ function newModel(kind, name, freq, gtype, p, b) {
   const m = { name, freq, wires: [], sources: [], loads: [], tls: [], objects: [], material: 1, z0: 50, comment: '', ground: newGround(gtype) };
   const T = WMStart.TYPES[kind];
   m.wires = b.wires; m.sources = b.sources; m.loads = b.loads || []; m.material = b.material; m.params = b.params || [];
+  m.tls = (b.tls || []).map(t => Object.assign({}, t));
   if (b.seg) m.seg = b.seg;
   if (b.ins) m.ins = Object.assign({}, b.ins);
   if (!T.noWire) {
@@ -3969,7 +3970,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.18.2', SW_DATE = '2026-12-11';
+const SW_VERSION = '1.19.0', SW_DATE = '2026-12-11';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

@@ -13,7 +13,7 @@ const points = (ws, env) => ws.flatMap(w => [[w.x1, w.y1, w.z1], [w.x2, w.y2, w.
 const EXPECT = {
   dipole: 'Hgt Len', invv: 'Hgt Len', ocf: 'Hgt Len', efhw: 'Hgt Len', efrw: 'Hgt Cpoise', vertical: 'Hgt Len', fiveeighth: 'Hgt Len',
   jpole: 'Hgt Len Tap Gap', gvert: 'Len Radial', invl: 'Top Base Len', loop: 'Hgt Side', delta: 'Hgt Side',
-  yagi: 'Hgt Ref Drv Dir Sdrv Sdir', moxon: 'Hgt', hexbeam: 'Hgt Scale', quad: 'Hgt Side Space', vee: 'Hgt Leg', rhombic: 'Hgt'
+  yagi: 'Hgt Ref Drv Dir Sdrv Sdir', moxon: 'Hgt', hexbeam: 'Hgt Scale', quad: 'Hgt Side Space', lpda: 'Hgt Len Tau Sig', helix: 'Hgt Circ', vee: 'Hgt Leg', rhombic: 'Hgt'
 };
 
 for (const kind of S.ORDER.filter(k => k !== 'empty')) {
@@ -24,6 +24,8 @@ for (const kind of S.ORDER.filter(k => k !== 'empty')) {
     const ps = MM.paramValues(b.params, lam);
     assert.ok(ps.errors.every(e => e === ''), ps.errors.join('; '));
     b.params.forEach(q => { assert.ok(q.note.length > 5); assert.ok(['length', 'number'].includes(q.kind)); });
+    // feeder lines (the LPDA) have the same lengths
+    (n.tls || []).forEach((t, i) => assert.ok(Math.abs(MM.evalExpr(t.len, lam) - MM.evalExpr(b.tls[i].len, lam, ps.env)) < 1e-4, kind + ' line ' + (i + 1)));
     const A = points(n.wires), B = points(b.wires, ps.env);
     A.forEach((p, i) => p.forEach((v, k) => assert.ok(Math.abs(v - B[i][k]) < 1e-4, kind + ' point ' + i + ': ' + v + ' vs ' + B[i][k])));
     for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {

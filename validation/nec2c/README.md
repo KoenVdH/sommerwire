@@ -17,6 +17,9 @@ Summary of the results: Help tab → "How it was checked" → "Comparison with N
   - `necdx.js`: DX Commander (models/DX Commander 16 radials.maa) on real ground, uniform segments.
   - `necdx2.js`: the same in free space, over perfect ground and over real ground.
   - `necbal.js`: power balance over perfect ground (integrated gain / 4π must be 1 for lossless wires).
+  - `neclpda.js`: the New dialog's LPDA (200 Ω and 50 Ω feed, 14–29.4 MHz, the crossed feeder as `TL` cards with a
+    negative Z0) and axial-mode helix (2 m, the helix 0.05 λ and 0.02 λ in front of its grid plate, and left-hand wound)
+    in free space: impedance, highest gain, power balance of both programs, and NEC's axial ratio and sense along the axis.
 
 - `bin/` – not in the repository: put a nec2c binary here as `bin/nec2c` (the scripts look for it there).
 
