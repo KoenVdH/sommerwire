@@ -152,6 +152,7 @@ brand/               logo and icon (light, dark and auto-switching SVG)
 tools/               make_logo.py, which generates the logo files
 models/              example model files (.maa)
 validation/nec2c/    comparison with NEC-2: decks, outputs, scripts
+validation/multiport/ the source matrix as a port network, checked against fresh solves (tests only)
 ```
 
 ## Acknowledgements
