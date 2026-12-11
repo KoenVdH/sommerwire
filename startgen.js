@@ -43,6 +43,14 @@
     return [W([x, n, h], [x, s, h]), W([x, s, h], [x, s, top]), W([x, s, top], [x, n, top]), W([x, n, top], [x, n, h])];
   }
 
+  // long-wire beams: the gap of the feed (and termination) wire across the apex, in wavelengths, and the angle that
+  // lines up the main lobes of the legs. A long wire of L wavelengths has its main lobe at cos θ = 1 − k/L from its
+  // axis, with k = 0.371 for a travelling wave (the rhombic's legs; J. D. Kraus, Antennas) and about 0.3 for the
+  // standing wave on the unterminated vee; both agree with Sommerwire's own scans of the gain over average ground
+  const GAP = 0.01;
+  const rhombicAngle = L => Math.acos(1 - 0.371 / L) * 180 / Math.PI;
+  const veeAngle = L => 2 * Math.acos(1 - 0.3 / L) * 180 / Math.PI;
+
   const TYPES = {
     dipole: {
       group: 'Dipoles', label: 'Half-wave dipole',
@@ -231,13 +239,39 @@
         return { wires: square(wl(ar), hr, 0).concat(square(wl(ad), p.h, wl(0.1))), src: 'w5c' };
       }
     },
+    vee: {
+      group: 'Long-wire beams', label: 'Vee beam',
+      height: num('h', 'Height (m)', 15, 0.1), tune: 'vee', ratio: 4,
+      fields: [sel('legs', 'Leg length', '2', [['1', '1¼ λ per leg'], ['2', '2¼ λ per leg'], ['3', '3¼ λ per leg'], ['4', '4¼ λ per leg']]),
+        num('angle', 'Angle between the legs (°, 0 = best for the length)', 0, 0, 150, 1)],
+      hint: 'Two long horizontal wires from one feed point, spreading towards +X: a bidirectional beam along the X axis, without termination. The angle between the legs lines up the main lobes of the two wires (about 80° for 1¼ λ, 60° for 2¼ λ, 50° for 3¼ λ, 43° for 4¼ λ). Each leg is tuned to resonance a little short of a whole number of wavelengths plus a quarter: about 150–170 Ω at the apex, so a 4:1 balun suits 50 Ω coax. Half a wavelength up over average ground, 2¼ λ legs give about 11.4 dBi; longer legs give more gain and a narrower beam. On other bands the impedance is very different: feed it with open-wire line and a tuner there.',
+      build(p, t) {
+        const L = (+p.legs + 0.25) * t, a = rad((p.angle > 0 ? p.angle : veeAngle(+p.legs + 0.25)) / 2), g = wl(GAP / 2), ng = wl(-GAP / 2);
+        const end = s => [wl(L * Math.cos(a)), wl(s * (GAP / 2 + L * Math.sin(a))), p.h];
+        return { wires: [W([0, ng, p.h], [0, g, p.h]), W([0, ng, p.h], end(-1)), W([0, g, p.h], end(1))], src: 'w1c' };
+      }
+    },
+    rhombic: {
+      group: 'Long-wire beams', label: 'Rhombic',
+      height: num('h', 'Height (m)', 15, 0.1), ratio: 16,
+      fields: [sel('legs', 'Leg length', '2', [['1.5', '1½ λ per leg'], ['2', '2 λ per leg'], ['3', '3 λ per leg']]),
+        num('angle', 'Angle of the legs to the axis (°, 0 = best for the length)', 0, 0, 70, 1),
+        num('rt', 'Termination at the far corner (Ω)', 700, 0, 5000)],
+      hint: 'Four long horizontal wires in a diamond along the X axis, fed at the near corner and terminated with a resistor at the far corner: a travelling-wave beam towards +X, with about 20 dB front-to-back over a wide band. The angle of the legs to the axis lines up their main lobes (about 41° for 1½ λ legs, 36° for 2 λ, 29° for 3 λ). 600–800 Ω at the far corner is usual; the resistor absorbs the wave that would otherwise run back, about half of the input power, and must be rated for it. Half a wavelength up over average ground, 2 λ legs give about 13 dBi and 23 dB front-to-back. The feed point sees about 650–750 Ω: a 16:1 transformer suits 50 Ω coax. 0 Ω leaves it unterminated, which makes it bidirectional.',
+      build(p) {
+        const L = +p.legs, a = rad(p.angle > 0 ? p.angle : rhombicAngle(L)), cx = wl(L * Math.cos(a)), far = wl(2 * L * Math.cos(a));
+        const side = s => [cx, wl(s * (GAP / 2 + L * Math.sin(a))), p.h], g = wl(GAP / 2), ng = wl(-GAP / 2);
+        const wires = [W([0, ng, p.h], [0, g, p.h]), W([0, ng, p.h], side(-1)), W(side(-1), [far, ng, p.h]), W([0, g, p.h], side(1)), W(side(1), [far, g, p.h]), W([far, ng, p.h], [far, g, p.h])];
+        return { wires, src: 'w1c', loads: p.rt > 0 ? [{ pos: 'w6c', type: 1, L: 0, C: 0, Q: 0, R: +p.rt, X: 0 }] : [] };
+      }
+    },
     empty: {
       group: '', label: 'Nothing: draw it yourself', noWire: true,
       hint: 'No wires yet: add them on the Geometry tab, or draw them in the 3D editor (and add a source there).',
       build() { return { wires: [], src: null }; }
     }
   };
-  const ORDER = ['dipole', 'invv', 'ocf', 'efhw', 'efrw', 'vertical', 'fiveeighth', 'jpole', 'gvert', 'invl', 'loop', 'delta', 'yagi', 'moxon', 'hexbeam', 'quad', 'empty'];
+  const ORDER = ['dipole', 'invv', 'ocf', 'efhw', 'efrw', 'vertical', 'fiveeighth', 'jpole', 'gvert', 'invl', 'loop', 'delta', 'yagi', 'moxon', 'hexbeam', 'quad', 'vee', 'rhombic', 'empty'];
 
   // the settings of a type, with their defaults (some depend on the wavelength)
   function settings(kind) {
@@ -249,6 +283,8 @@
     settings(kind).forEach(s => { p[s.id] = s.def; });
     if (kind === 'invl') p.h = Math.min(15, Math.round(0.12 * L * 10) / 10 + p.base);
     if (kind === 'efhw') p.far = p.h;
+    // long-wire beams: half a wavelength up, as high as most masts allow on the low bands
+    if (kind === 'vee' || kind === 'rhombic') p.h = Math.min(30, Math.round(0.5 * L * 10) / 10);
     // a random wire slopes up to its far end, which a short wire on the higher bands cannot reach at 8 m
     if (kind === 'efrw') p.h = Math.min(8, Math.round((p.fh + 0.5 * p.len * L) * 10) / 10);
     // beams on VHF and UHF are usually aluminium tube, everything else copper wire
@@ -354,6 +390,11 @@
       }
       const x = at(t).Xant;
       return { t, t0: 1, tuned: x < 0, coil: x < 0 ? -x / (2 * Math.PI * f) : 0 };
+    }
+    if (T.tune === 'vee') {
+      // the legs a little short of n + ¼ wavelengths, at the low-impedance resonance (the high one is near n λ)
+      const z = findZero(t => reactance(kind, p, f, t, 1, ground).Xant, 0.94, 1.0);
+      return { t: z || 0.98, t0: 1, tuned: !!z };
     }
     if (T.tune === 'swr') {
       // the lowest SWR on 50 Ω through the ideal ratio: a coarse scan, then a golden-section search around the best

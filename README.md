@@ -54,11 +54,11 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Optimizer** (bounded Nelder–Mead) for lengths, positions and load values against SWR, jX, gain, F/B and
   elevation goals over several frequencies.
 - **Examples**: Yagi, a 20 m Yagi of telescoping tubes on a metal boom, dipoles, inverted V, ground plane, quad loop, loaded dipole, 80/40 m trap dipole, fan dipole, OCF dipole, G5RV, ZS6BKW, delta loop, horizontal loop, Moxon,
-  two-element quad, spiderbeam-style tri-band wire Yagi, 14–30 MHz LPDA, 160 m inverted-L, 40 m 4-square, 20 m magnetic loop, 40/20 m trap vertical, 160 m Beverage, a G3TXQ 5-band hexbeam tuned per band,
+  two-element quad, spiderbeam-style tri-band wire Yagi, 14–30 MHz LPDA, 160 m inverted-L, 40 m 4-square, 20 m magnetic loop, 40/20 m trap vertical, 160 m Beverage, a 20 m vee beam, a terminated 20–10 m rhombic, a G3TXQ 5-band hexbeam tuned per band,
   an EFOC29 end-fed flat top, an EFHW-8010 end-fed half-wave for 80–10 m, the DX Commander vertical with 16 radials, a 40 m ground-mounted vertical with 4, 16 and 60 radials buried or 5 cm up, and on VHF/UHF a 6 m 3-element Yagi, a 2 m ground plane and 5/8-wave vertical, and 6-element 2 m and 9-element 70 cm Yagis
   on a mast.
-- **New designs** from 16 common types (dipoles, inverted V, OCF, end-fed half-wave and random wire, verticals, 5/8-wave, J-pole, inverted L,
-  loops, Yagi, Moxon, hexbeam, quad) with their height, wire and shape, tuned to resonance at the design frequency over the chosen ground;
+- **New designs** from 18 common types (dipoles, inverted V, OCF, end-fed half-wave and random wire, verticals, 5/8-wave, J-pole, inverted L,
+  loops, Yagi, Moxon, hexbeam, quad, vee beam, rhombic) with their height, wire and shape, tuned to resonance at the design frequency over the chosen ground;
   the ground-mounted vertical with raised or buried, bare or insulated radials.
 - **Share links**: one button makes a link that opens your antenna, with its Calculate settings, for anyone. The
   model travels inside the link (after the `#`), so nothing is uploaded or stored.

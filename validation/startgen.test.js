@@ -13,7 +13,7 @@ function solve(m, f, ground) {
   return { s: r.sources[0], low: Math.min(...wires.flatMap(w => [w.z1, w.z2])) };
 }
 
-for (const kind of S.ORDER.filter(k => !['empty', 'efrw', 'efhw', 'moxon'].includes(k))) {
+for (const kind of S.ORDER.filter(k => !['empty', 'efrw', 'efhw', 'moxon', 'vee', 'rhombic'].includes(k))) {
   test(kind + ' starts at resonance on 20 m over real ground', () => {
     const m = S.build(kind, { f: 14.175, ground: real });
     assert.ok(m.tuned);
@@ -98,3 +98,40 @@ test('the ground-mounted vertical with buried, insulated radials: a stub through
     assert.throws(() => S.build('gvert', { f, ground, n: 4, rz: -0.05 }), /Buried radials need Real ground/);
   assert.throws(() => S.build('gvert', { f, ground: real, n: 4, rz: -0.005 }), /at least 1 cm/);
 });
+
+// the long-wire beams: gain, direction and front-to-back over average ground, half a wavelength up
+function analyzeBuilt(m, f, ground) {
+  const lam = MM.lambdaOf(f), ev = v => MM.evalExpr(v, lam);
+  const wires = m.wires.map(w => ({ x1: ev(w.x1), y1: ev(w.y1), z1: ev(w.z1), x2: ev(w.x2), y2: ev(w.y2), z2: ev(w.z2), r: ev(w.r) / 1000, seg: Math.round(ev(w.seg)) }));
+  return MM.analyze({ wires, sources: m.sources, loads: m.loads || [], seg: { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: m.material, ground, z0: 50 }, f, { eff: true });
+}
+
+test('the vee beam is tuned to its low-impedance resonance, fits 50 Ω through 4:1 and beams both ways along X', () => {
+  for (const legs of ['1', '2', '3', '4']) {
+    const m = S.build('vee', { f: 14.175, ground: real, legs });
+    assert.ok(m.tuned, legs);
+    assert.equal(m.sources[0].ratio, 4);
+    const a = analyzeBuilt(m, 14.175, real);
+    assert.ok(a.swr < 1.5, legs + ': SWR ' + a.swr);
+    assert.ok(a.gain > 9.5 && Math.abs(a.az) < 1, legs + ': ' + a.gain + ' dBi at ' + a.az);
+    assert.ok(Math.abs(a.fb) < 4, legs + ': F/B ' + a.fb);
+  }
+  // longer legs, more gain, and a narrower angle between them
+  const g = ['1', '4'].map(legs => analyzeBuilt(S.build('vee', { f: 14.175, ground: real, legs }), 14.175, real).gain);
+  assert.ok(g[1] > g[0] + 1.5, g.join(' '));
+});
+
+test('the terminated rhombic beams towards +X with a high front-to-back over a wide band; unterminated it is bidirectional', () => {
+  const m = S.build('rhombic', { f: 14.175, ground: real });
+  assert.equal(m.loads.length, 1); assert.equal(m.loads[0].R, 700); assert.equal(m.sources[0].ratio, 16);
+  for (const f of [14.175, 21.2, 28.5]) {
+    const a = analyzeBuilt(m, f, real);
+    assert.ok(a.swr < 1.6, f + ': SWR ' + a.swr);
+    assert.ok(a.gain > 12 && Math.abs(a.az) < 1 && a.fb > 18, f + ': ' + a.gain + ' dBi at ' + a.az + ', F/B ' + a.fb);
+    // the termination takes a large share of the power
+    assert.ok(a.eff.load > 0.35 && a.eff.load < 0.6, f + ': load ' + a.eff.load);
+  }
+  const open = analyzeBuilt(S.build('rhombic', { f: 14.175, ground: real, rt: 0 }), 14.175, real);
+  assert.ok(Math.abs(open.fb) < 6, 'unterminated F/B ' + open.fb);
+});
+
