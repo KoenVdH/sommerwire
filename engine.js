@@ -3006,7 +3006,23 @@
       if (Math.abs(p[0] - old[0]) < t && Math.abs(p[1] - old[1]) < t && Math.abs(p[2] - old[2]) < t) setPt(w, k, np);
     }));
   }
+  /* Design parameters as optimizer variables (GitHub issue #31). The numeric model then carries m.ptmpl =
+     { params: [{ name, value, kind }], lambda, cells: [['w' | 't', index, field, expression]] }: the parameters and every
+     wire or line cell written as an expression. A trial gives some parameters a number; the parameters after them and
+     the cells are evaluated again, so everything that uses a parameter follows it (both halves of an element, all the
+     elements of an array), as it does when the value is changed by hand. */
+  function paramRebuild(m, set) {
+    const T = m.ptmpl; if (!T) return;
+    const ps = T.params.map((q, i) => (set.has(i) ? Object.assign({}, q, { value: set.get(i) }) : q));
+    const env = paramValues(ps, T.lambda).env;
+    T.cells.forEach(([t, i, c, ex]) => {
+      const v = evalExpr(ex, T.lambda, env);
+      if (t === 'w') { const w = m.wires[i]; if (w) w[c] = c === 'r' ? v / 1000 : c === 'seg' ? Math.round(v) || 0 : v; }
+      else if (t === 't') { const x = m.tls[i]; if (x) x.len = Number.isFinite(v) && v > 0 ? v : ''; }
+    });
+  }
   function varValue(m, v) {
+    if (v.type === 'param') return m.ptmpl ? paramValues(m.ptmpl.params, m.ptmpl.lambda).values[v.idx] ?? NaN : NaN;
     if (v.type === 'load') { const l = m.loads[v.idx]; return l ? +l[v.field] || 0 : NaN; }
     const w = m.wires[v.idx]; if (!w) return NaN;
     const [A, B] = wirePts(w);
@@ -3036,7 +3052,11 @@
   }
   function applyVars(model, vars, vals) {
     const m = JSON.parse(JSON.stringify(model));
-    vars.forEach((v, i) => applyVar(m, v, vals[i]));
+    // parameters first: they set the cells that use them; then the variables that move wires or change loads
+    const set = new Map();
+    vars.forEach((v, i) => { if (v.type === 'param') set.set(v.idx, vals[i]); });
+    if (set.size) paramRebuild(m, set);
+    vars.forEach((v, i) => { if (v.type !== 'param') applyVar(m, v, vals[i]); });
     return m;
   }
 

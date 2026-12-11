@@ -601,8 +601,8 @@ footer a { color: var(--accent); }
   <!-- OPTIMIZE -->
   <section class="panel" data-panel="opt" hidden>
     <div class="card">
-      <div class="row" style="justify-content:space-between;align-items:center"><h2>Variables</h2><div class="toolbar"><button type="button" id="addVarLens">Add all wire lengths</button><button type="button" id="addVar">Add variable</button></div></div>
-      <p class="hint">Choose what the optimizer may change and the range it may use. Moving a wire end also moves every wire end touching it, so connections stay intact. "Length, centre fixed" suits Yagi and dipole elements; "Length, begin fixed" suits legs and radials that start at the feed point.</p>
+      <div class="row" style="justify-content:space-between;align-items:center"><h2>Variables</h2><div class="toolbar"><button type="button" id="addVarPars">Add all parameters</button><button type="button" id="addVarLens">Add all wire lengths</button><button type="button" id="addVar">Add variable</button></div></div>
+      <p class="hint">Choose what the optimizer may change and the range it may use. Moving a wire end also moves every wire end touching it, so connections stay intact. "Length, centre fixed" suits Yagi and dipole elements; "Length, begin fixed" suits legs and radials that start at the feed point. "Parameter" changes a design parameter of the Geometry tab, and every wire and line that uses it follows: one parameter can lengthen both halves of an element or scale a whole array, so fewer variables are needed and symmetry is kept.</p>
       <div class="tscroll"><table id="varTbl"><thead><tr><th>#</th><th>Change</th><th>Item</th><th>Axis / value</th><th>Now</th><th>Min</th><th>Max</th><th>Best</th><th></th></tr></thead><tbody></tbody></table></div>
       <p class="hint" id="varEmpty">No variables yet. Add one, or press "Add all wire lengths".</p>
     </div>
@@ -3468,9 +3468,9 @@ if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEven
 new MutationObserver(() => { drawView(); drawPatterns(); drawSweep(); drawEdPolar(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 /* ---------------- optimizer ---------------- */
-const VTYPES = [['len-c', 'Length, centre fixed'], ['len-b', 'Length, begin fixed'], ['pos', 'Move wire'], ['end', 'Move wire end'], ['load', 'Load value']];
+const VTYPES = [['param', 'Parameter'], ['len-c', 'Length, centre fixed'], ['len-b', 'Length, begin fixed'], ['pos', 'Move wire'], ['end', 'Move wire end'], ['load', 'Load value']];
 const VDETAIL = {
-  'len-c': [['', '–']], 'len-b': [['', '–']],
+  param: [['', '–']], 'len-c': [['', '–']], 'len-b': [['', '–']],
   pos: [['x', 'X'], ['y', 'Y'], ['z', 'Z']],
   end: [['bx', 'Begin X'], ['by', 'Begin Y'], ['bz', 'Begin Z'], ['ex', 'End X'], ['ey', 'End Y'], ['ez', 'End Z']],
   load: [['L', 'L µH'], ['C', 'C pF'], ['R', 'R Ω'], ['X', 'X Ω']]
@@ -3483,10 +3483,22 @@ function varSpec(v) {
   if (v.type === 'load') sp.field = v.detail;
   return sp;
 }
-function varNow(v) { try { return MM.varValue(numericModel(), varSpec(v)); } catch (e) { return NaN; } }
+function varNow(v) {
+  if (v.type === 'param') { const ps = paramState(); return ps.errors[v.idx] === '' ? ps.values[v.idx] : NaN; }
+  try { return MM.varValue(numericModel(), varSpec(v)); } catch (e) { return NaN; }
+}
+const parKind = v => (S.model.params[v.idx] || {}).kind;
+// a variable shown in the length unit: wire lengths and positions, and parameters of the kind Length
+const isLenVar = v => v.type !== 'load' && (v.type !== 'param' || parKind(v) === 'length');
 function autoRange(v) {
   const now = varNow(v);
   if (!Number.isFinite(now)) { v.min = 0; v.max = 1; return; }
+  if (v.type === 'param') {
+    if (parKind(v) === 'angle') { v.min = r3(now - 10); v.max = r3(now + 10); }
+    else if (now) { v.min = r3(Math.min(now * 0.9, now * 1.1)); v.max = r3(Math.max(now * 0.9, now * 1.1)); }
+    else { v.min = -0.5; v.max = 0.5; }
+    return;
+  }
   if (v.type === 'len-c' || v.type === 'len-b') { v.min = r3(now * 0.9); v.max = r3(now * 1.1); }
   else if (v.type === 'load') { v.min = r3(now ? now * 0.5 : 0); v.max = r3(now ? now * 1.5 : 10); if (v.min > v.max) [v.min, v.max] = [v.max, v.min]; }
   else { v.min = r3(now - 0.5); v.max = r3(now + 0.5); }
@@ -3497,14 +3509,14 @@ function bestFor(i) {
   return b.vals[i];
 }
 // wire variables are lengths or positions in metres, shown in the display unit; load values keep their own units
-const vOut = (v, x) => (v.type === 'load' || x === '' || !Number.isFinite(+x) ? x : +U.out(+x).toFixed(4));
+const vOut = (v, x) => (!isLenVar(v) || x === '' || !Number.isFinite(+x) ? x : +U.out(+x).toFixed(4));
 const r6 = x => Math.round(x * 1e6) / 1e6;
 function renderVars() {
   const vs = S.opt.vars, m = S.model, dis = S.opt.running ? ' disabled' : '';
   $('#varEmpty').hidden = vs.length > 0;
   $('#varTbl').parentElement.hidden = vs.length === 0;
   $('#varTbl tbody').innerHTML = vs.map((v, i) => {
-    const items = v.type === 'load' ? m.loads.map((l, k) => [k, 'Load ' + (k + 1) + ' (' + l.pos + ')']) : m.wires.map((w, k) => [k, 'Wire ' + (k + 1)]);
+    const items = v.type === 'load' ? m.loads.map((l, k) => [k, 'Load ' + (k + 1) + ' (' + l.pos + ')']) : v.type === 'param' ? m.params.map((q, k) => [k, esc(q.name || 'Parameter ' + (k + 1))]) : m.wires.map((w, k) => [k, 'Wire ' + (k + 1)]);
     const opt = (list, cur) => list.map(([val, lab]) => '<option value="' + val + '"' + (String(val) === String(cur) ? ' selected' : '') + '>' + lab + '</option>').join('');
     const now = varNow(v), best = bestFor(i);
     return '<tr><td class="n">' + (i + 1) + '</td>' +
@@ -3523,12 +3535,18 @@ $('#varTbl').addEventListener('change', e => {
   const v = S.opt.vars[i];
   if (f === 'type') {
     v.type = t.value; v.detail = VDETAIL[v.type][0][0];
-    const n = v.type === 'load' ? S.model.loads.length : S.model.wires.length; if (v.idx >= n) v.idx = 0;
+    const n = v.type === 'load' ? S.model.loads.length : v.type === 'param' ? S.model.params.length : S.model.wires.length; if (v.idx >= n) v.idx = 0;
     autoRange(v); renderVars();
   } else if (f === 'idx' || f === 'detail') { v[f] = f === 'idx' ? +t.value : t.value; autoRange(v); renderVars(); }
 });
-$('#varTbl').addEventListener('input', e => { const t = e.target; if (t.dataset.f === 'min' || t.dataset.f === 'max') { const v = S.opt.vars[+t.dataset.vi]; v[t.dataset.f] = v.type === 'load' || !Number.isFinite(parseFloat(t.value)) ? t.value : r6(U.num(t.value)); } });
+$('#varTbl').addEventListener('input', e => { const t = e.target; if (t.dataset.f === 'min' || t.dataset.f === 'max') { const v = S.opt.vars[+t.dataset.vi]; v[t.dataset.f] = !isLenVar(v) || !Number.isFinite(parseFloat(t.value)) ? t.value : r6(U.num(t.value)); } });
 $('#varTbl').addEventListener('click', e => { const b = e.target.closest('[data-vdel]'); if (!b) return; S.opt.vars.splice(+b.dataset.vdel, 1); renderVars(); });
+$('#addVarPars').onclick = () => {
+  const ps = paramState();
+  S.model.params.forEach((q, k) => { if (ps.errors[k] === '' && paramUse(k).cells && !S.opt.vars.some(v => v.type === 'param' && v.idx === k)) S.opt.vars.push(newVar('param', k)); });
+  if (!S.model.params.length) optStatus('This model has no parameters: add them on the Geometry tab, and use them in the wire cells.');
+  renderVars();
+};
 $('#addVar').onclick = () => { if (!S.model.wires.length) return; S.opt.vars.push(newVar('len-c', 0)); renderVars(); };
 $('#addVarLens').onclick = () => {
   S.model.wires.forEach((w, k) => { if (!S.opt.vars.some(v => (v.type === 'len-c' || v.type === 'len-b') && v.idx === k)) S.opt.vars.push(newVar('len-c', k)); });
@@ -3556,13 +3574,39 @@ function optProgress(p) {
   optStatus((S.opt.running ? 'Running · ' : '') + 'step ' + p.evals + ' of ' + p.maxEval + ' · cost ' + fmt(p.start ? p.start.cost : NaN, 3) + ' → ' + fmt(p.best ? p.best.cost : NaN, 3));
   renderVars(); renderOptTable(); drawOpt();
 }
+// what a parameter reaches: itself and the parameters after it that use it, and whether wire or line cells (which
+// the optimizer rebuilds) or house sizes (which it does not) use any of them
+const idsIn = v => String(v ?? '').match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
+function paramUse(k) {
+  const m = S.model, reach = new Set([m.params[k].name]);
+  m.params.forEach((q, j) => { if (j > k && idsIn(q.value).some(n => reach.has(n))) reach.add(q.name); });
+  const uses = v => idsIn(v).some(n => reach.has(n));
+  return { cells: m.wires.some(w => WCOLS.some(c => uses(w[c]))) || m.tls.some(t => uses(t.len)), houses: m.objects.some(o => HOUSE_EXPR.some(c => uses(o[c]))) };
+}
+// the parameters and every wire or line cell written as an expression, for the optimizer to rebuild in each trial
+function paramTemplate() {
+  const m = S.model, cells = [];
+  m.wires.forEach((w, i) => WCOLS.forEach(c => { if (!isPlainNum(w[c])) cells.push(['w', i, c, String(w[c])]); }));
+  m.tls.forEach((t, i) => { if (!isPlainNum(t.len)) cells.push(['t', i, 'len', String(t.len)]); });
+  return { lambda: MM.lambdaOf(+m.freq || 14), params: m.params.map(q => ({ name: q.name, value: q.value, kind: q.kind })), cells };
+}
 $('#optStart').onclick = async () => {
   let model; try { model = numericModel(); } catch (e) { optStatus(e.message); return; }
   const specs = S.opt.vars.map(varSpec);
   if (!specs.length) { optStatus('Add at least one variable first.'); return; }
+  if (specs.some(s => s.type === 'param')) model.ptmpl = paramTemplate();
   for (let i = 0; i < specs.length; i++) {
     const s = specs[i];
     if (!(s.max > s.min)) { optStatus('Variable ' + (i + 1) + ': Max must be larger than Min.'); return; }
+    if (s.type === 'param') {
+      const q = S.model.params[s.idx];
+      if (!q) { optStatus('Variable ' + (i + 1) + ' points at a parameter that does not exist.'); return; }
+      if (paramState().errors[s.idx]) { optStatus('Variable ' + (i + 1) + ': parameter ' + (q.name || s.idx + 1) + ' is not valid (' + paramState().errors[s.idx] + ').'); return; }
+      if (specs.some((o, j) => j < i && o.type === 'param' && o.idx === s.idx)) { optStatus('Variable ' + (i + 1) + ': parameter ' + q.name + ' is already a variable.'); return; }
+      const use = paramUse(s.idx);
+      if (use.houses) { optStatus('Variable ' + (i + 1) + ': a house size uses parameter ' + q.name + '. The optimizer rebuilds wires and transmission lines only; use a separate parameter for the house.'); return; }
+      if (!use.cells) { optStatus('Variable ' + (i + 1) + ': no wire or transmission line uses parameter ' + q.name + ', so changing it changes nothing.'); return; }
+    }
     if (!Number.isFinite(MM.varValue(model, s))) { optStatus('Variable ' + (i + 1) + ' points at a wire or load that does not exist.'); return; }
   }
   let freqs = $('#oFreqs').value.split(/[\s,;]+/).map(Number).filter(x => x > 0);
@@ -3601,13 +3645,18 @@ $('#optApply').onclick = () => {
   const b = S.opt.best; if (!b) return;
   let base; try { base = numericModel(); } catch (e) { optStatus(e.message); return; }
   const moved = JSON.stringify(S.model) !== S.opt.baseKey;
+  const pIdx = S.opt.specs.map((sp, i) => i).filter(i => S.opt.specs[i].type === 'param');
+  if (pIdx.length) base.ptmpl = paramTemplate();
+  // the wires as the new parameter values make them; the other variables are measured against that
+  const withPars = pIdx.length ? MM.applyVars(base, pIdx.map(i => S.opt.specs[i]), pIdx.map(i => b.vals[i])) : base;
   const nm = MM.applyVars(base, S.opt.specs, b.vals);
-  let n = 0, nx = 0;
-  nm.wires.forEach((w, i) => ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'].forEach(c => { if (Math.abs(w[c] - base.wires[i][c]) > 1e-9) { if (!isPlainNum(S.model.wires[i][c])) nx++; S.model.wires[i][c] = String(r3(w[c])); n++; } }));
-  nm.loads.forEach((l, i) => ['L', 'C', 'R', 'X'].forEach(c => { if (Math.abs((+l[c] || 0) - (+base.loads[i][c] || 0)) > 1e-12) { S.model.loads[i][c] = r3(l[c]); n++; } }));
+  let n = 0, nx = 0, np = 0;
+  nm.wires.forEach((w, i) => ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'].forEach(c => { if (S.model.wires[i] && Math.abs(w[c] - withPars.wires[i][c]) > 1e-9) { if (!isPlainNum(S.model.wires[i][c])) nx++; S.model.wires[i][c] = String(r3(w[c])); n++; } }));
+  nm.loads.forEach((l, i) => ['L', 'C', 'R', 'X'].forEach(c => { if (S.model.loads[i] && Math.abs((+l[c] || 0) - (+base.loads[i][c] || 0)) > 1e-12) { S.model.loads[i][c] = r3(l[c]); n++; } }));
+  pIdx.forEach(i => { const q = S.model.params[S.opt.specs[i].idx]; if (q) { q.value = String(r6(b.vals[i])); np++; } });
   renderTables(); changed(true); renderVars();
   $('#optApply').disabled = true;
-  optStatus('Applied: ' + n + ' value' + (n === 1 ? '' : 's') + ' changed in the model.' + (nx ? ' ' + nx + ' of these cells held an expression (R or a parameter) and now hold a number.' : '') + (moved ? ' The model had been edited since the run started, so check the result.' : '') + ' The readout above shows the new result.');
+  optStatus('Applied: ' + (np ? np + ' parameter' + (np === 1 ? '' : 's') + (n ? ' and ' : '') : '') + (n || !np ? n + ' value' + (n === 1 ? '' : 's') : '') + ' changed in the model.' + (np ? ' The wires that use the parameters follow them and keep their expressions.' : '') + (nx ? ' ' + nx + ' of these cells held an expression (R or a parameter) and now hold a number.' : '') + (moved ? ' The model had been edited since the run started, so check the result.' : '') + ' The readout above shows the new result.');
 };
 
 /* ---------------- files ---------------- */
@@ -3918,7 +3967,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.18.0', SW_DATE = '2026-12-11';
+const SW_VERSION = '1.18.1', SW_DATE = '2026-12-11';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

@@ -53,7 +53,7 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Frequency sweep** over a custom range, one HF or VHF/UHF amateur band, both 2 m and 70 cm at once (split axis), or the whole
   HF range (IARU Region 1, 2 or 3), with SWR,
   R/jX, gain and F/B charts, a Smith chart and a per-band summary. Runs on all processor cores.
-- **Optimizer** (bounded Nelder–Mead) for lengths, positions and load values against SWR, jX, gain, F/B and
+- **Optimizer** (bounded Nelder–Mead) for design parameters, lengths, positions and load values against SWR, jX, gain, F/B and
   elevation goals over several frequencies.
 - **Examples**: Yagi, a 20 m Yagi of telescoping tubes on a metal boom, dipoles, inverted V, ground plane, quad loop, loaded dipole, 80/40 m trap dipole, fan dipole, OCF dipole, G5RV, ZS6BKW, delta loop, horizontal loop, Moxon,
   two-element quad, spiderbeam-style tri-band wire Yagi, 14–30 MHz LPDA, 160 m inverted-L, 40 m 4-square, 20 m magnetic loop, 40/20 m trap vertical, 160 m Beverage, a 20 m vee beam, a terminated 20–10 m rhombic, a G3TXQ 5-band hexbeam tuned per band,
@@ -65,8 +65,9 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Share links**: one button makes a link that opens your antenna, with its Calculate settings, for anyone. The
   model travels inside the link (after the `#`), so nothing is uploaded or stored.
 - **Design parameters**: named values (a height, an element length, a spacing, an angle) that any cell can use by
-  name, with `^` and `sqrt sin cos tan atan` in expressions; change one and every wire that uses it follows. Saved in
-  `.maa` files and share links, which MMANA-GAL still opens as plain numbers.
+  name, with `^` and `sqrt sin cos tan atan` in expressions; change one and every wire that uses it follows. The
+  optimizer can vary them, so a whole design is tuned through a few numbers and stays symmetric. Saved in `.maa`
+  files and share links, which MMANA-GAL still opens as plain numbers.
 - **Metres or feet, day or night**: lengths shown and typed in metres or feet (files and links stay in metres;
   `R/4` means the same quarter wave in both), and light, dark or automatic colours. Both choices stay in your browser.
 - A complete **Help** tab: how to use everything, the physics behind each model, sources, validation, limitations
