@@ -174,8 +174,10 @@ td.choke { white-space: nowrap; }
 table.results.heat td.nm { white-space: normal; min-width: 14em; font-family: var(--f-body); }
 #parTbl input[data-c="name"] { width: 7em; }
 #parTbl input[data-c="value"] { width: 12em; }
-#parTbl input[data-c="note"] { width: 16em; font-family: var(--f-body); }
+#parTbl td:has(> input[data-c="note"]) { width: 100%; }
+#parTbl input[data-c="note"] { width: 100%; min-width: 26em; font-family: var(--f-body); }
 #parTbl td.now { color: var(--muted); white-space: nowrap; }
+#parTbl select[data-c="kind"] { width: auto; min-width: 8em; }
 #patFig td:first-child { font-family: var(--f-body); font-weight: 600; }
 #patFig td:last-child { white-space: normal; min-width: 16em; width: 100%; font-family: var(--f-body); color: var(--muted); }
 table.results.heat tr.h-hot td.t { color: var(--bad); font-weight: 700; } table.results.heat tr.h-warm td.t { color: var(--warn); font-weight: 700; }
@@ -3767,7 +3769,7 @@ const newGround = gtype => ({ type: gtype, height: 0, eps: 13, sigma: 0.005, nf:
 function newModel(kind, name, freq, gtype, p, b) {
   const m = { name, freq, wires: [], sources: [], loads: [], tls: [], objects: [], material: 1, z0: 50, comment: '', ground: newGround(gtype) };
   const T = WMStart.TYPES[kind];
-  m.wires = b.wires; m.sources = b.sources; m.loads = b.loads || []; m.material = b.material;
+  m.wires = b.wires; m.sources = b.sources; m.loads = b.loads || []; m.material = b.material; m.params = b.params || [];
   if (b.seg) m.seg = b.seg;
   if (b.ins) m.ins = Object.assign({}, b.ins);
   if (!T.noWire) {
@@ -3967,7 +3969,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.18.1', SW_DATE = '2026-12-11';
+const SW_VERSION = '1.18.2', SW_DATE = '2026-12-11';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

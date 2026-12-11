@@ -61,7 +61,8 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   on a mast.
 - **New designs** from 18 common types (dipoles, inverted V, OCF, end-fed half-wave and random wire, verticals, 5/8-wave, J-pole, inverted L,
   loops, Yagi, Moxon, hexbeam, quad, vee beam, rhombic) with their height, wire and shape, tuned to resonance at the design frequency over the chosen ground;
-  the ground-mounted vertical with raised or buried, bare or insulated radials.
+  the ground-mounted vertical with raised or buried, bare or insulated radials. Each comes with its design parameters
+  (a Yagi: height, three element lengths, two spacings), ready for the optimizer.
 - **Share links**: one button makes a link that opens your antenna, with its Calculate settings, for anyone. The
   model travels inside the link (after the `#`), so nothing is uploaded or stored.
 - **Design parameters**: named values (a height, an element length, a spacing, an angle) that any cell can use by

@@ -51,16 +51,26 @@
   const rhombicAngle = L => Math.acos(1 - 0.371 / L) * 180 / Math.PI;
   const veeAngle = L => 2 * Math.acos(1 - 0.3 / L) * 180 / Math.PI;
 
+  // design parameters a type offers (GitHub issue #31): a name, the setting it stands for ('t' and 't0' are the tuned
+  // scales of the resonant and the parasitic lengths; several settings move together), its value as a coordinate
+  // pair, and a note. Lengths in wavelengths get lam: true; heights are metres.
+  const K = (name, s, note, v) => ({ name, s, note, v });
+  const Kh = (note, s = 'h') => K('Hgt', s, note, p => [p[Array.isArray(s) ? s[0] : s], 0]);
+  const Kt = (name, k, note) => K(name, 't', note, (p, t) => wl(k * t));
+  const Kl = (name, s, note) => K(name, s, note, p => wl(+p[s]));
+
   const TYPES = {
     dipole: {
       group: 'Dipoles', label: 'Half-wave dipole',
       height: num('h', 'Height (m)', 10, 0.1), tune: true,
+      knobs: [Kh('height of the wire'), Kt('Len', 0.5, 'length of the wire, tuned to resonance')],
       hint: 'A straight wire fed at its centre, horizontal at the height you set, tuned to resonance: about 60–75 Ω at half a wavelength or more above real ground, less when it is low.',
       build(p, t) { const a = wl(0.25 * t); return { wires: [W([0, mul(a, -1), p.h], [0, a, p.h])], src: 'w1c' }; }
     },
     invv: {
       group: 'Dipoles', label: 'Inverted V',
       height: num('h', 'Apex height (m)', 12, 0.1), tune: true,
+      knobs: [Kh('height of the apex'), Kt('Len', 0.5, 'length of the two legs together, tuned to resonance')],
       fields: [num('angle', 'Angle between the legs (°)', 120, 60, 180, 1)],
       hint: 'A dipole hung from one support, fed at the apex, its legs sloping down: about 40–60 Ω at 90–120° between the legs, which suits 50 Ω coax. A narrower angle lowers the impedance and the resonant length.',
       build(p, t) {
@@ -71,6 +81,7 @@
     ocf: {
       group: 'Dipoles', label: 'Off-centre-fed dipole (OCF)',
       height: num('h', 'Height (m)', 10, 0.1), tune: true, ratio: 4,
+      knobs: [Kh('height of the wire'), Kt('Len', 0.5, 'length of the wire, tuned to resonance')],
       fields: [num('off', 'Feed point from one end (% of the length)', 33, 5, 50, 1)],
       hint: 'A half-wave dipole fed off centre through a 4:1 balun, ideal and lossless (Balun 4 on the source). Fed a third of the way along (FD4 or Windom style) it works on several even harmonics too; on the fundamental the wire shows about 100 Ω there, 25 Ω after the balun. Fed at 20 % it shows about 200 Ω, 50 Ω after the balun. Choose a real 4:1 under Unun or balun on the Calculate tab for its losses.',
       build(p, t) {
@@ -81,6 +92,8 @@
     efhw: {
       group: 'End-fed wires', label: 'End-fed half-wave (EFHW)',
       height: num('h', 'Feed point height (m)', 10, 0.1), tune: 'swr', ratio: 49,
+      knobs: [Kh('height of the feed point; the far end and the counterpoise move with it', ['h', 'far']),
+        K('Len', 't', 'length of the wire, trimmed for the lowest SWR', (p, t) => [0.5 * t * p._lam, 0])],
       fields: [num('far', 'Far end height (m)', 10, 0.1)],
       hint: 'A half-wave wire fed at one end through a 49:1 unun, ideal and lossless (Balun 49 on the source), its length trimmed for the lowest SWR (an end-fed wire against a short counterpoise never quite reaches zero reactance). Below the feed point a wire of 0.05 λ stands for the outside of the coax up to a choke, the counterpoise the unun works against. Set the far end lower or higher to make it a sloper. Choose a real 49:1 under Unun or balun on the Calculate tab for its core and copper loss.',
       build(p, t) {
@@ -91,6 +104,7 @@
     efrw: {
       group: 'End-fed wires', label: 'End-fed random wire',
       height: num('h', 'Far end height (m)', 8, 0.1), ratio: 9,
+      knobs: [Kh('height of the far end; the feed point moves with it', ['h', 'fh']), Kl('Cpoise', 'cp', 'length of the counterpoise')],
       fields: [num('fh', 'Feed point height (m)', 1, 0.1), num('len', 'Wire length (λ)', 0.37, 0.1, 2), num('cp', 'Counterpoise length (λ)', 0.1, 0.02, 1)],
       hint: 'A wire of no particular resonant length, fed at one end through a 9:1 unun (ideal, Balun 9 on the source) against a counterpoise wire along the ground, sloping up from the unun to the far end. It is not tuned to resonance: it is meant for a tuner, and a length that is no multiple of half a wavelength keeps the impedance within reach on several bands.',
       build(p) {
@@ -101,6 +115,7 @@
     vertical: {
       group: 'Verticals', label: 'Ground plane, elevated radials',
       height: num('h', 'Base height (m)', 3, 0.1), tune: true,
+      knobs: [Kh('height of the base and the radials'), Kt('Len', 0.25, 'length of the radiator and of each radial, tuned to resonance')],
       fields: [num('n', 'Number of radials', 4, 2, 32, 1), num('slope', 'Radials slope down (°)', 0, 0, 60, 1)],
       hint: 'A quarter-wave radiator above a fan of quarter-wave radials, fed at the base: about 25–35 Ω with horizontal radials, near 50 Ω with radials sloping down some 40–45°.',
       build(p, t) {
@@ -111,6 +126,7 @@
     fiveeighth: {
       group: 'Verticals', label: '5/8-wave vertical, elevated radials',
       height: num('h', 'Base height (m)', 3, 0.1), tune: 'coil',
+      knobs: [Kh('height of the base and the radials'), Kt('Len', 1, 'length of the radiator, chosen for 50 Ω with the base coil')],
       fields: [num('n', 'Number of radials', 4, 2, 32, 1), num('slope', 'Radials slope down (°)', 0, 0, 60, 1)],
       hint: 'A radiator of about 5/8 wavelength over quarter-wave radials, with a series coil at the base (Q 200): the radiator alone is strongly capacitive, the coil cancels that. Its length is chosen between 0.60 and 0.66 λ for close to 50 Ω, so it matches 50 Ω coax directly; the coil (in the Loads table) is sized for the design frequency. Over good ground it sends more power to low angles than a quarter-wave, about 1.5–2 dB on the horizon; with only a few radials they radiate too and the lobe tilts up.',
       build(p, t) {
@@ -122,6 +138,8 @@
     jpole: {
       group: 'Verticals', label: 'J-pole',
       height: num('h', 'Height of the bottom (m)', 5, 0.1), tune: 'tap',
+      knobs: [Kh('height of the bottom'), Kt('Len', 0.75, 'length of the long conductor (stub and radiator), tuned'), Kl('Tap', '_tap', 'feed point above the short, tuned for 50 Ω'),
+        Kl('Gap', 'sp', 'spacing of the two conductors')],
       fields: [num('sp', 'Spacing of the two conductors (λ)', 0.012, 0.004, 0.05)],
       hint: 'A half-wave radiator on top of a quarter-wave matching stub, shorted at the bottom and fed across the stub a little above the short, so it needs no radials. On Start the lengths are tuned to resonance and the feed point is moved up or down the stub for 50 Ω. Coax fed straight onto it carries current on its outside, which a choke at the feed point stops.',
       build(p, t) {
@@ -137,6 +155,7 @@
     gvert: {
       group: 'Verticals', label: 'Ground-mounted vertical with radials',
       tune: true,
+      knobs: [Kt('Len', 0.25, 'length of the radiator, tuned to resonance'), Kl('Radial', 'rlen', 'length of each radial')],
       fields: [num('n', 'Number of radials', 16, 2, 64, 1), num('rlen', 'Radial length (λ)', 0.25, 0.02, 0.5),
         num('rz', 'Radial height (m, below 0: buried, experimental)', 0.05, -3, 30), sel('rins', 'Radial wire', 'bare', [['bare', 'Bare'], ['pvc', 'Insulated (1 mm PVC)']])],
       hint: 'A quarter-wave vertical at ground level, fed 5 cm above the ground against radials at the height you set: 0.05 m or more raises them; below 0 buries them at that depth (for example −0.02), joined to the feed by a short wire through the surface. Radials lying in the grass behave like buried ones, so model those buried a centimetre or two; 5 cm up they are a different antenna, which loses much less with few radials. Buried radials need Real ground; each calculation then takes a second or more, and tuning several seconds (longer with many radials on the low bands). The soil takes part of the power: a few buried radials lose a lot, 16 to 32 or more lose little. At resonance about 35–45 Ω with 16 or more quarter-wave radials; fewer or shorter radials lose more power in the soil and raise the impedance.',
@@ -152,6 +171,8 @@
     invl: {
       group: 'Verticals', label: 'Inverted L, elevated radials',
       height: num('h', 'Top of the vertical part (m)', 15, 0.2), tune: true,
+      knobs: [K('Top', 'h', 'height of the top of the vertical part', p => [p.h, 0]), K('Base', 'base', 'height of the base and the radials', p => [p.base, 0]),
+        Kt('Len', 0.25, 'length of the vertical and horizontal parts together, and of each radial, tuned to resonance')],
       fields: [num('base', 'Base and radial height (m)', 2.5, 0.1), num('n', 'Number of radials', 4, 2, 32, 1)],
       hint: 'A vertical wire that bends over into a horizontal one, a quarter wavelength in all, above quarter-wave radials: the usual 160 and 80 m antenna for an ordinary garden. About 10–25 Ω at resonance, depending on how much of it is vertical; often it is made a little longer and tuned with a series capacitor to 50 Ω.',
       build(p, t) {
@@ -162,6 +183,7 @@
     loop: {
       group: 'Loops', label: 'Full-wave square loop',
       height: num('h', 'Height of the bottom side (m)', 10, 0.1), tune: true,
+      knobs: [Kh('height of the bottom side (the centre, lying flat)'), Kt('Side', 0.25, 'side of the square, tuned to resonance')],
       fields: [sel('lay', 'Layout', 'bottom', [['bottom', 'Standing, fed at the bottom (horizontal polarization)'], ['side', 'Standing, fed at a side (vertical polarization)'], ['flat', 'Lying flat, horizontal']])],
       hint: 'A square of one wavelength around: about 120–145 Ω, fed through a quarter-wave 75 Ω line or a 2:1 transformer to suit 50 Ω coax. Lying flat (a sky loop) it radiates mostly upwards unless it is high.',
       build(p, t) { return { wires: square(wl(0.25 * t), p.h, 0, p.lay === 'flat'), src: p.lay === 'side' ? 'w2c' : 'w1c' }; }
@@ -169,6 +191,7 @@
     delta: {
       group: 'Loops', label: 'Delta loop',
       height: num('h', 'Height of the bottom side (m)', 10, 0.1), tune: true,
+      knobs: [Kh('height of the bottom side'), Kt('Side', 1 / 3, 'side of the triangle, tuned to resonance')],
       fields: [sel('feed', 'Feed point', 'bottom', [['bottom', 'Bottom centre (horizontal polarization)'], ['side', 'A quarter up a side (vertical polarization)']])],
       hint: 'A triangle of one wavelength around, apex up, on a single support: about 110–140 Ω, fed at the bottom centre for horizontal polarization, or a quarter of the way up a side, where it radiates vertically at low angles.',
       build(p, t) {
@@ -182,17 +205,21 @@
     yagi: {
       group: 'Beams', label: 'Yagi',
       height: num('h', 'Boom height (m)', 10, 0.1), tune: true, lone: true,
+      knobs: [Kh('height of the boom'), K('Ref', '_kr', 'length of the reflector', (p, t, t0) => wl(0.5 * t0 * p._kr)),
+        Kt('Drv', 0.5, 'length of the driven element, tuned to resonance'), K('Dir', '_kd', 'length of the director', (p, t, t0) => wl(0.5 * t0 * p._kd)),
+        Kl('Sdrv', '_s1', 'spacing of the driven element from the reflector'), Kl('Sdir', '_s2', 'spacing of the director from the reflector')],
       fields: [sel('els', 'Elements', '3', [['2', '2 elements: reflector and driven element'], ['3', '3 elements: reflector, driven element, director']])],
       hint: 'A Yagi with its boom along X, beaming towards +X. The parasitic elements are sized from a resonant dipole of the same wire, and the driven element is tuned to resonance: about 50–60 Ω with 2 elements (spacing 0.15 λ), 35–50 Ω with 3 (0.2 and 0.15 λ), often close enough for 50 Ω coax; a hairpin or gamma match does the rest.',
       build(p, t, t0) {
         const el = (x, half) => W([x, mul(half, -1), p.h], [x, half, p.h]);
-        if (p.els === '2') return { wires: [el(0, wl(0.25 * t0 * 1.05)), el(wl(0.15), wl(0.25 * t))], src: 'w2c' };
-        return { wires: [el(0, wl(0.25 * t0 * 1.05)), el(wl(0.2), wl(0.25 * t)), el(wl(0.35), wl(0.25 * t0 * 0.945))], src: 'w2c' };
+        if (p.els === '2') return { wires: [el(0, wl(0.25 * t0 * p._kr)), el(wl(p._s1), wl(0.25 * t))], src: 'w2c' };
+        return { wires: [el(0, wl(0.25 * t0 * p._kr)), el(wl(p._s1), wl(0.25 * t)), el(wl(p._s2), wl(0.25 * t0 * p._kd))], src: 'w2c' };
       }
     },
     moxon: {
       group: 'Beams', label: 'Moxon rectangle',
       height: num('h', 'Height (m)', 10, 0.1),
+      knobs: [Kh('height')],
       hint: 'Two elements folded towards each other into a rectangle, beaming towards +X, with the dimensions from L. B. Cebik\'s formulas for this wire diameter: about 53 Ω in free space and some 35 dB front-to-back, less when it is low over real ground.',
       build(p, t) {
         // L. B. Cebik's regressions (W4RNL), in wavelengths, from the wire diameter in wavelengths
@@ -211,6 +238,7 @@
     hexbeam: {
       group: 'Beams', label: 'Hexbeam',
       height: num('h', 'Height (m)', 10, 0.1), tune: true, lone: 'free',
+      knobs: [Kh('height'), K('Scale', 't', 'length of the driven element relative to the G3TXQ table, tuned to resonance', (p, t) => t)],
       hint: 'A broadband hexbeam for one band, after G3TXQ: a driven element (W) and a reflector (M) of wire on a hexagonal frame of six spreaders, beaming towards +X, fed at the centre post. The dimensions come from G3TXQ\'s 20 m table expressed in wavelengths and corrected for the wire diameter, and the tips of the driven element are tuned to resonance (G3TXQ\'s own lengths resonate there already). On one band alone it shows about 35 Ω, SWR about 1.4 on 50 Ω coax, with some 5.3 dBi in free space and 18 dB front-to-back. For the five-band version, see the hexbeam example.',
       build(p, t, t0) {
         // G3TXQ 20 m: driver half-length A, reflector length B, tip gap g, at 14.175 MHz, scaled by kr for the wire
@@ -231,17 +259,20 @@
     quad: {
       group: 'Beams', label: 'Two-element quad',
       height: num('h', 'Height of the lower sides (m)', 10, 0.1), tune: true,
+      knobs: [Kh('height of the lower side of the driven loop'), Kt('Side', 0.25, 'side of the driven loop, tuned to resonance (the reflector is 4.5 % larger)'),
+        Kl('Space', '_sp', 'spacing of the two loops')],
       hint: 'A driven square loop and a reflector loop 4.5 % larger, 0.1 λ behind it, beaming towards +X, fed at the bottom centre: about 60–65 Ω, a good match for 50 Ω coax, some 7.3 dBi in free space and 17 dB front-to-back.',
       build(p, t) {
         const ad = 0.25 * t, ar = ad * 1.045;
         // both loops centred on the same height: the reflector reaches a little lower
         const hr = add(p.h, wl((ad - ar) / 2));
-        return { wires: square(wl(ar), hr, 0).concat(square(wl(ad), p.h, wl(0.1))), src: 'w5c' };
+        return { wires: square(wl(ar), hr, 0).concat(square(wl(ad), p.h, wl(p._sp))), src: 'w5c' };
       }
     },
     vee: {
       group: 'Long-wire beams', label: 'Vee beam',
       height: num('h', 'Height (m)', 15, 0.1), tune: 'vee', ratio: 4,
+      knobs: [Kh('height'), K('Leg', 't', 'length of each leg, tuned', (p, t) => wl((+p.legs + 0.25) * t))],
       fields: [sel('legs', 'Leg length', '2', [['1', '1¼ λ per leg'], ['2', '2¼ λ per leg'], ['3', '3¼ λ per leg'], ['4', '4¼ λ per leg']]),
         num('angle', 'Angle between the legs (°, 0 = best for the length)', 0, 0, 150, 1)],
       hint: 'Two long horizontal wires from one feed point, spreading towards +X: a bidirectional beam along the X axis, without termination. The angle between the legs lines up the main lobes of the two wires (about 80° for 1¼ λ, 60° for 2¼ λ, 50° for 3¼ λ, 43° for 4¼ λ). Each leg is tuned to resonance a little short of a whole number of wavelengths plus a quarter: about 150–170 Ω at the apex, so a 4:1 balun suits 50 Ω coax. Half a wavelength up over average ground, 2¼ λ legs give about 11.4 dBi; longer legs give more gain and a narrower beam. On other bands the impedance is very different: feed it with open-wire line and a tuner there.',
@@ -254,6 +285,7 @@
     rhombic: {
       group: 'Long-wire beams', label: 'Rhombic',
       height: num('h', 'Height (m)', 15, 0.1), ratio: 16,
+      knobs: [Kh('height'), Kl('Leg', 'legs', 'length of each leg (when the angle of the legs is given)')],
       fields: [sel('legs', 'Leg length', '2', [['1.5', '1½ λ per leg'], ['2', '2 λ per leg'], ['3', '3 λ per leg']]),
         num('angle', 'Angle of the legs to the axis (°, 0 = best for the length)', 0, 0, 70, 1),
         num('rt', 'Termination at the far corner (Ω)', 700, 0, 5000)],
@@ -290,6 +322,9 @@
     // beams on VHF and UHF are usually aluminium tube, everything else copper wire
     const beam = ['yagi', 'moxon', 'quad'].includes(kind) && L < 7;
     p.d = beam ? 6 : 2; p.mat = beam ? MAT_ALU : MAT_COPPER;
+    // the fixed proportions of the beams, as settings so that they can become design parameters
+    if (kind === 'yagi') Object.assign(p, { _kr: 1.05, _kd: 0.945, _s1: p.els === '2' ? 0.15 : 0.2, _s2: 0.35 });
+    if (kind === 'quad') p._sp = 0.1;
     // a J-pole for VHF and UHF is usually copper pipe
     if (kind === 'jpole' && L < 7) { p.d = 12; p.mat = MAT_COPPER; }
     return p;
@@ -421,6 +456,71 @@
     return { t: z || (lo + hi) / 2, t0, tuned: !!z };
   }
 
+  /* The wires as expressions of the type's design parameters. Each parameter is changed up and down by a few per
+     cent and the design laid out again: a parameter is used only if every coordinate moves in proportion to it
+     (none bends, such as a sloping wire whose length and height trade off), and then each coordinate is written as
+     its constant part plus a multiple of each parameter. Evaluated with the parameter values, the expressions give
+     the same wires as the numbers. */
+  function parametric(kind, p, t, t0) {
+    const T = TYPES[kind], base = layout(kind, p, t, t0).wires, flat = g => g.wires.flatMap(w => w.p1.concat(w.p2).map(P));
+    const c0 = flat({ wires: base }), used = [];
+    const lin = (k, d) => {
+      const q = Object.assign({}, p), set = (dv) => {
+        const tt = k.s === 't' ? t + dv : t, tt0 = k.s === 't0' ? t0 + dv : t0;
+        (Array.isArray(k.s) ? k.s : [k.s]).forEach(id => { if (id !== 't' && id !== 't0') q[id] = +p[id] + dv; });
+        return { c: flat(layout(kind, q, tt, tt0)), v: k.v(q, tt, tt0) };
+      };
+      return set(d);
+    };
+    (T.knobs || []).forEach(k => {
+      const v0 = k.s === 't' ? t : k.s === 't0' ? t0 : +p[Array.isArray(k.s) ? k.s[0] : k.s];
+      if (!Number.isFinite(v0)) return;
+      const d = Math.max(Math.abs(v0) * 0.05, 1e-3), up = lin(k, d), dn = lin(k, -d);
+      const num = typeof k.v(p, t, t0) === 'number', V = x => (num ? [x, 0] : P(x));
+      const vU = V(up.v), vD = V(dn.v), dv = [(vU[0] - vD[0]) / (2 * d), (vU[1] - vD[1]) / (2 * d)];
+      if (!dv[0] && !dv[1]) return;
+      const coef = [];
+      let ok = true, any = false;
+      c0.forEach((c, i) => {
+        const u = up.c[i], w = dn.c[i];
+        for (let j = 0; j < 2; j++) if (Math.abs(u[j] + w[j] - 2 * c[j]) > 1e-9 * (1 + Math.abs(c[j]))) ok = false;
+        const dc = [(u[0] - w[0]) / (2 * d), (u[1] - w[1]) / (2 * d)];
+        if (num) { coef.push(dc.map(x => x / dv[0])); if (dc[0] || dc[1]) any = true; return; }
+        // a length parameter: the coordinate must move by a plain multiple of it, metres with metres, λ with λ
+        const j = dv[0] ? 0 : 1, c1 = dc[j] / dv[j];
+        if (Math.abs(dc[1 - j] - c1 * dv[1 - j]) > 1e-9) ok = false;
+        coef.push(c1); if (Math.abs(c1) > 1e-12) any = true;
+      });
+      if (ok && any) used.push({ k, num, coef, val: num ? k.v(p, t, t0) : P(k.v(p, t, t0)) });
+    });
+    const term = (c, name) => {
+      const r = Math.round(c * 1e6) / 1e6; if (!r) return '';
+      if (r === 1) return name; if (r === -1) return '-' + name;
+      const n = Math.round(Math.abs(1 / c));
+      if (n >= 2 && n <= 64 && Math.abs(Math.abs(1 / c) - n) < 1e-7) return (c < 0 ? '-' : '') + name + '/' + n;
+      return r + '*' + name;
+    };
+    const join = parts => parts.filter(Boolean).reduce((s, x) => (s && x[0] !== '-' ? s + '+' + x : s + x), '') || '0';
+    const exprs = c0.map((c, i) => {
+      let rest = c.slice(); const parts = [];
+      used.forEach(u => {
+        if (u.num) {
+          const cp = u.coef[i]; if (!cp[0] && !cp[1]) return;
+          rest = [rest[0] - cp[0] * u.val, rest[1] - cp[1] * u.val];
+          const ct = text(cp); parts.push(/[+-]/.test(ct.slice(1)) ? '(' + ct + ')*' + u.k.name : ct === '1' ? u.k.name : ct + '*' + u.k.name);
+        } else {
+          const c1 = u.coef[i]; if (Math.abs(c1) < 1e-12) return;
+          rest = [rest[0] - c1 * u.val[0], rest[1] - c1 * u.val[1]];
+          parts.push(term(c1, u.k.name));
+        }
+      });
+      const rt = text(rest);
+      return join(parts.concat(rt === '0' ? [] : [rt]));
+    });
+    const params = used.map(u => ({ name: u.k.name, value: u.num ? String(r6(u.val)) : text(u.val), kind: u.num ? 'number' : 'length', note: u.k.note }));
+    return { params, wires: base.map((w, i) => ({ x1: exprs[6 * i], y1: exprs[6 * i + 1], z1: exprs[6 * i + 2], x2: exprs[6 * i + 3], y2: exprs[6 * i + 4], z2: exprs[6 * i + 5] })) };
+  }
+
   // the model for the New dialog: p holds the settings plus f (MHz), d (wire diameter, mm), mat, ground
   function build(kind, p0) {
     const T = TYPES[kind], f = +p0.f, L = 299.792458 / f;
@@ -444,11 +544,12 @@
       const low = lowest(kind, p, t, t0);
       if (!buried && ground.type !== 0 && low < 0.04) throw new Error('At ' + f + ' MHz part of this antenna would reach into the ground: raise it, or change the angle or slope.');
     }
-    const g = layout(kind, p, t, t0);
+    const g = layout(kind, p, t, t0), pm = T.noWire || p0.numbers ? null : parametric(kind, p, t, t0);
     const wire = String(r4((+p0.d || 2) / 2));
     return {
-      tuned,
-      wires: g.wires.map(w => ({ x1: text(w.p1[0]), y1: text(w.p1[1]), z1: text(w.p1[2]), x2: text(w.p2[0]), y2: text(w.p2[1]), z2: text(w.p2[2]), r: wire, seg: '-1' })),
+      tuned, params: pm ? pm.params : [],
+      wires: pm ? pm.wires.map(w => Object.assign(w, { r: wire, seg: '-1' }))
+        : g.wires.map(w => ({ x1: text(w.p1[0]), y1: text(w.p1[1]), z1: text(w.p1[2]), x2: text(w.p2[0]), y2: text(w.p2[1]), z2: text(w.p2[2]), r: wire, seg: '-1' })),
       sources: g.src ? [{ pos: g.src, phase: 0, mag: 1, ratio: T.ratio || 1 }] : [],
       loads: (g.loads || []).map(l => Object.assign({}, l)),
       material: p.mat | 0, seg: T.seg ? Object.assign({}, T.seg) : undefined,
@@ -456,5 +557,5 @@
     };
   }
 
-  root.WMStart = { TYPES, ORDER, BANDS, settings, defaults, build, numericModel, tune };
+  root.WMStart = { TYPES, ORDER, BANDS, settings, defaults, build, numericModel, tune, parametric, layout };
 })(typeof window !== 'undefined' ? window : globalThis);

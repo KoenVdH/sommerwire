@@ -5,9 +5,9 @@ require('../startgen.js');
 
 const S = globalThis.WMStart;
 const real = { type: 2, height: 0, eps: 13, sigma: 0.005, nf: 'sommerfeld' };
-// solve a built design the way the app does: the R expressions evaluated at the design frequency
+// solve a built design the way the app does: the R expressions and design parameters evaluated at the design frequency
 function solve(m, f, ground) {
-  const lam = MM.lambdaOf(f), ev = v => MM.evalExpr(v, lam);
+  const lam = MM.lambdaOf(f), env = MM.paramValues(m.params, lam).env, ev = v => MM.evalExpr(v, lam, env);
   const wires = m.wires.map(w => ({ x1: ev(w.x1), y1: ev(w.y1), z1: ev(w.z1), x2: ev(w.x2), y2: ev(w.y2), z2: ev(w.z2), r: ev(w.r) / 1000, seg: Math.round(ev(w.seg)) }));
   const r = MM.solve({ wires, sources: m.sources, loads: m.loads || [], seg: m.seg || { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: m.material, ground }, f);
   return { s: r.sources[0], low: Math.min(...wires.flatMap(w => [w.z1, w.z2])) };
@@ -20,7 +20,9 @@ for (const kind of S.ORDER.filter(k => !['empty', 'efrw', 'efhw', 'moxon', 'vee'
     const { s, low } = solve(m, 14.175, real);
     assert.ok(Math.abs(s.Xant) < 2, kind + ': X = ' + s.Xant);
     assert.ok(low > 0.03, kind + ' reaches into the ground');
-    assert.ok(m.wires.some(w => /R/.test(w.y1 + w.y2 + w.x1 + w.x2 + w.z1 + w.z2)), 'lengths follow the design frequency');
+    // the R may sit in the wires or in the design parameters they use
+    const txt = m.wires.map(w => [w.x1, w.y1, w.z1, w.x2, w.y2, w.z2].join(' ')).concat(m.params.map(q => q.value)).join(' ');
+    assert.ok(/(^|[^A-Za-z0-9_])R([^A-Za-z0-9_]|$)/.test(txt), 'lengths follow the design frequency');
   });
 }
 
@@ -44,7 +46,7 @@ test('the J-pole is tuned in length and feed point for 50 + j0 Ω', () => {
 
 test('the hexbeam keeps G3TXQ\'s proportions: resonant near his lengths, with a clear rear null', () => {
   const free = { type: 0 }, f = 14.175, m = S.build('hexbeam', { f, ground: free, d: 1.6 });
-  const lam = MM.lambdaOf(f), ev = v => MM.evalExpr(v, lam);
+  const lam = MM.lambdaOf(f), env = MM.paramValues(m.params, lam).env, ev = v => MM.evalExpr(v, lam, env);
   const wires = m.wires.map(w => ({ x1: ev(w.x1), y1: ev(w.y1), z1: ev(w.z1), x2: ev(w.x2), y2: ev(w.y2), z2: ev(w.z2), r: ev(w.r) / 1000, seg: -1 }));
   const r = MM.analyze({ wires, sources: m.sources, loads: [], seg: { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: m.material, ground: free }, f);
   assert.ok(Math.abs(r.X) < 2 && r.R > 28 && r.R < 45, r.R + ' ' + r.X);
@@ -63,7 +65,7 @@ test('the EFHW is trimmed for a low SWR through its 49:1, and shows the ratio on
 
 test('the Moxon follows Cebik: about 50 Ω and a deep rear null in free space', () => {
   const free = { type: 0 }, f = 14.175, m = S.build('moxon', { f, ground: free });
-  const lam = MM.lambdaOf(f), ev = v => MM.evalExpr(v, lam);
+  const lam = MM.lambdaOf(f), env = MM.paramValues(m.params, lam).env, ev = v => MM.evalExpr(v, lam, env);
   const wires = m.wires.map(w => ({ x1: ev(w.x1), y1: ev(w.y1), z1: ev(w.z1), x2: ev(w.x2), y2: ev(w.y2), z2: ev(w.z2), r: ev(w.r) / 1000, seg: -1 }));
   const r = MM.analyze({ wires, sources: m.sources, loads: [], seg: { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: m.material, ground: free }, f);
   assert.ok(Math.abs(r.R - 52) < 5 && Math.abs(r.X) < 6, r.R + ' ' + r.X);
@@ -84,7 +86,7 @@ test('the balun ratios of the end-fed and off-centre designs are set on their so
 test('the ground-mounted vertical with buried, insulated radials: a stub through the surface, tuned, refused without Sommerfeld', () => {
   const f = 7.1, m = S.build('gvert', { f, ground: real, n: 8, rz: -0.05, rins: 'pvc' });
   assert.ok(m.tuned);
-  const lam = MM.lambdaOf(f), ev = v => MM.evalExpr(v, lam);
+  const lam = MM.lambdaOf(f), env = MM.paramValues(m.params, lam).env, ev = v => MM.evalExpr(v, lam, env);
   // radiator from 5 cm, a stub from the radials' hub at -5 cm up to it, then 8 radials at -5 cm, all but the radiator insulated
   assert.equal(m.wires.length, 10);
   assert.deepEqual([ev(m.wires[1].z1), ev(m.wires[1].z2)], [-0.05, 0.05]);
@@ -101,7 +103,7 @@ test('the ground-mounted vertical with buried, insulated radials: a stub through
 
 // the long-wire beams: gain, direction and front-to-back over average ground, half a wavelength up
 function analyzeBuilt(m, f, ground) {
-  const lam = MM.lambdaOf(f), ev = v => MM.evalExpr(v, lam);
+  const lam = MM.lambdaOf(f), env = MM.paramValues(m.params, lam).env, ev = v => MM.evalExpr(v, lam, env);
   const wires = m.wires.map(w => ({ x1: ev(w.x1), y1: ev(w.y1), z1: ev(w.z1), x2: ev(w.x2), y2: ev(w.y2), z2: ev(w.z2), r: ev(w.r) / 1000, seg: Math.round(ev(w.seg)) }));
   return MM.analyze({ wires, sources: m.sources, loads: m.loads || [], seg: { dm1: 400, dm2: 40, sc: 2, ec: 1 }, material: m.material, ground, z0: 50 }, f, { eff: true });
 }
