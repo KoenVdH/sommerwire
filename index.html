@@ -56,6 +56,9 @@ header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px
 .prefs { display: flex; gap: 8px; align-items: end; }
 .prefs .fld > span { font-size: 10.5px; }
 .prefs select { width: auto; padding: 3px 6px; font-family: var(--f-body); font-size: 12.5px; }
+#prefBeta { padding: 3px 8px; font-family: var(--f-body); font-size: 12.5px; white-space: nowrap; }
+#prefBeta[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+body:not(.beta) .beta-only { display: none; }
 .brand .ver { color: var(--muted); font-size: 10.5px; font-family: var(--f-mono); letter-spacing: 0.04em; opacity: 0.85; }
 .tube { margin: 4px 0 10px; }
 .tube summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 4px 0; }
@@ -248,6 +251,7 @@ footer a { color: var(--accent); }
     <div class="prefs">
       <label class="fld"><span>Units</span><select id="prefUnits" title="Lengths shown and typed in metres or feet; files and links stay in metres"><option value="m">Metres</option><option value="ft">Feet</option></select></label>
       <label class="fld"><span>Colours</span><select id="prefTheme" title="Day or night colours, or follow the system setting"><option value="auto">Auto</option><option value="light">Day</option><option value="dark">Night</option></select></label>
+      <button type="button" id="prefBeta" aria-pressed="false" title="Features still being tested: wires in the soil (buried radials, ground rods). Off by default; kept in this browser">Beta features: off</button>
     </div>
     <div class="toolbar">
       <button type="button" id="newBtn" title="Start a new design">New</button>
@@ -350,7 +354,7 @@ footer a { color: var(--accent); }
           <div class="seg" role="group" aria-label="Editor mode">
             <button type="button" data-mode="select" aria-pressed="true">Select <kbd>S</kbd></button><button type="button" data-mode="draw" aria-pressed="false">Draw <kbd>D</kbd></button><button type="button" data-mode="rotate" aria-pressed="false">Rotate <kbd>R</kbd></button>
           </div>
-          <button type="button" id="edUndo" disabled>Undo</button><button type="button" id="edRedo" disabled>Redo</button><button type="button" id="edFit">Fit</button><button type="button" id="edFeed" title="Zoom in on the feed point of the first source and rotate around it">Feed point</button><button type="button" id="edHouse">Add house</button><button type="button" id="edRadials" title="A fan of radials from a hub: raised, or buried in the soil">Add radials</button>
+          <button type="button" id="edUndo" disabled>Undo</button><button type="button" id="edRedo" disabled>Redo</button><button type="button" id="edFit">Fit</button><button type="button" id="edFeed" title="Zoom in on the feed point of the first source and rotate around it">Feed point</button><button type="button" id="edHouse">Add house</button><button type="button" id="edRadials" title="A fan of radials from a hub">Add radials</button>
         </div>
       </div>
       <div class="row">
@@ -465,7 +469,7 @@ footer a { color: var(--accent); }
             <label class="fld"><span>Conductivity (mS/m)</span><input id="cSig" inputmode="decimal"></label>
             <label class="fld"><span>Impedance over real ground</span><select id="cNf"><option value="sommerfeld">Sommerfeld (accurate, as NEC-2)</option><option value="complex">Complex image (fast approximation)</option><option value="perfect">Perfect mirror (as MININEC)</option></select></label>
           </div>
-          <p class="hint">With Real ground, the impedance is solved with Sommerfeld integrals, as NEC-2 does: exact for a flat homogeneous ground, so wires a few centimetres above the soil (radials, low dipoles, feed lines) come out right, ground loss included. "Complex image" is a faster approximation that underestimates ground loss closer to the soil than about 0.2 λ. "Perfect mirror" reproduces MININEC and MMANA-GAL. If any wire touches the ground, the whole impedance is solved over the perfect mirror. With Real ground and Sommerfeld, wires may also go into the soil (a negative Z): buried radials, ground rods, a vertical fed against buried radials. This is experimental, new in version 1.17: see the Help, and measurements or NEC-4 runs to compare with are welcome (Feedback tab). The far field uses Fresnel reflection, and for buried wires the wave transmitted through the surface.</p>
+          <p class="hint">With Real ground, the impedance is solved with Sommerfeld integrals, as NEC-2 does: exact for a flat homogeneous ground, so wires a few centimetres above the soil (radials, low dipoles, feed lines) come out right, ground loss included. "Complex image" is a faster approximation that underestimates ground loss closer to the soil than about 0.2 λ. "Perfect mirror" reproduces MININEC and MMANA-GAL. If any wire touches the ground, the whole impedance is solved over the perfect mirror. The far field uses Fresnel reflection<span class="beta-only">, and for buried wires the wave transmitted through the surface</span>.<span class="beta-only"> With Real ground and Sommerfeld, wires may also go into the soil (a negative Z): buried radials, ground rods, a vertical fed against buried radials. This is a beta feature, new in version 1.17: see the Help, and measurements or NEC-4 runs to compare with are welcome (Feedback tab).</span></p>
         </div>
       </section>
       <section class="stage" aria-labelledby="st-feed">
@@ -714,7 +718,7 @@ footer a { color: var(--accent); }
     <div class="row">
       <label class="fld"><span>Number</span><input id="rdN" inputmode="numeric" style="width:5em" value="16"></label>
       <label class="fld"><span>Length (m, or with R)</span><input id="rdL" style="width:7em" value="R/4" spellcheck="false" autocomplete="off"></label>
-      <label class="fld"><span>Radial height (m, below 0: buried, experimental)</span><input id="rdH" inputmode="decimal" style="width:6em" value="0.05"></label>
+      <label class="fld"><span id="rdHLab">Radial height (m)</span><input id="rdH" inputmode="decimal" style="width:6em" value="0.05"></label>
       <label class="fld"><span>First radial at (°)</span><input id="rdA" inputmode="decimal" style="width:5em" value="0"></label>
     </div>
     <div class="row">
@@ -1020,9 +1024,14 @@ const unitLabel = t => t.replace(LEN_LABEL, '(' + (U.ft ? 'ft' : 'm'));
 // The model stays in metres everywhere (the engine, .maa files, share links, examples); feet are only how lengths are
 // shown and typed (GitHub issue #35). In feet, R in an expression is the wavelength in feet, so 0.25*R means the same
 // quarter wave, and the constants I (inch) and F (foot) keep their meaning. Wire radii and diameters stay in mm.
-const PREFS = { units: 'm', theme: 'auto' };
+const PREFS = { units: 'm', theme: 'auto', beta: false };
 try { Object.assign(PREFS, JSON.parse(localStorage.getItem('sw-prefs') || '{}')); } catch (e) { /* storage blocked */ }
 const savePrefs = () => { try { localStorage.setItem('sw-prefs', JSON.stringify(PREFS)); } catch (e) { /* storage blocked */ } };
+// Beta features: wires in the soil (buried radials, ground rods, GitHub PR #33), off unless turned on at the top right
+const BETA = () => PREFS.beta === true;
+// a model (numbers, as the engine gets it) with a wire end in the soil: over real ground, below the surface
+const soilWires = m => !!(m && m.ground && m.ground.type === 2 && (m.wires || []).some(w => Math.min(w.z1, w.z2) + (+m.ground.height || 0) <= -1e-4));
+const BETA_SOIL = 'Wires in the soil (buried radials, ground rods) are a beta feature: turn on Beta features at the top right to calculate this model.';
 const FT = 0.3048;
 // An expression of the Sommerwire grammar with its length numbers multiplied by k, found by dimensional analysis.
 // R, I, F and the length parameters are lengths (dims maps a parameter name to 1 for a length, 0 for a number or an
@@ -1279,6 +1288,7 @@ const snapOpt = (o, maxEval) => ({ evals: o.evals, maxEval, best: o.best && { co
 // main-thread fallback mirrors the worker
 const fallback = (() => { const self = { postMessage: () => {} }; let fn; try { fn = new Function('self', 'MM', WORKER_SRC + '; return { pack, effPt, feedPt, tunPt };')(self, MM); } catch (e) { fn = null; } return fn; })();
 function job(msg, onProgress, w) {
+  if (!BETA() && soilWires(msg.model)) return Promise.reject(new Error(BETA_SOIL));
   const id = ++S.seq;
   w = w || worker;
   if (msg.kind === 'opt') S.opt.jobId = id;
@@ -1423,6 +1433,20 @@ $('#prefUnits').onchange = e => {
   if ($('#newDlg').open) renderNewSettings(false);
 };
 $('#prefTheme').onchange = e => { PREFS.theme = e.target.value; savePrefs(); applyTheme(); };
+function applyBeta() {
+  const on = BETA(), b = $('#prefBeta'), lab = $('#rdHLab');
+  document.body.classList.toggle('beta', on);
+  b.setAttribute('aria-pressed', String(on)); b.textContent = 'Beta features: ' + (on ? 'on' : 'off');
+  lab.dataset.m = on ? 'Radial height (m, below 0: buried, beta)' : 'Radial height (m)';
+  lab.textContent = U.ft ? unitLabel(lab.dataset.m) : lab.dataset.m;
+}
+$('#prefBeta').onclick = () => {
+  PREFS.beta = !BETA(); savePrefs(); applyBeta(); buildExamples();
+  if ($('#newDlg').open) renderNewSettings(true);
+  let m = null; try { m = numericModel(); } catch (e) { /* not a number yet */ }
+  if (soilWires(m)) { if (BETA()) setStatus('stale', 'Beta features on: press Calculate.'); else setStatus('err', BETA_SOIL); }
+};
+applyBeta();
 function polTitle(r) {
   const h = r.eff && r.eff.hShare;
   if (h == null) return 'The larger field component toward maximum gain.';
@@ -2509,6 +2533,7 @@ $('#radForm').addEventListener('submit', e => {
   if (!(L > 0)) return err('Length: a positive number of ' + (U.ft ? 'feet' : 'metres') + ', or an expression with R such as R/4.');
   if (!(d > 0 && d <= 200)) return err('Wire diameter: a number of millimetres, more than 0.');
   const g = S.model.ground, H = g.type > 0 ? (+g.height || 0) : 0, zs = z + H;
+  if (zs < 0 && !BETA()) return err('Buried radials are a beta feature: turn on Beta features at the top right, or give the radials a height above the ground.');
   if (zs < 0 && !(g.type === 2 && (g.nf || 'sommerfeld') === 'sommerfeld')) return err('Buried radials need Real ground with the Sommerfeld model (Calculate tab).');
   if (g.type > 0 && zs > -0.01 && zs < 0.02) return err('Between 1 cm below and 2 cm above the ground a wire is too close to the surface to model: lay the radials at 0.02 m or more, or bury them 0.01 m or deeper.');
   pushUndo();
@@ -3673,11 +3698,20 @@ function exampleBand(n) {
 
   return 'Multi-band HF';
 }
-EX_BANDS.forEach(band => {
-  const g = document.createElement('optgroup'); g.label = band;
-  EXAMPLES.forEach((ex, i) => { if (exampleBand(ex.name) !== band) return; const o = document.createElement('option'); o.value = i; o.textContent = ex.name; g.appendChild(o); });
-  if (g.children.length) $('#exampleSel').appendChild(g);
-});
+// examples with wires in the soil only with Beta features on
+function buildExamples() {
+  const sel = $('#exampleSel');
+  while (sel.children.length > 1) sel.removeChild(sel.lastChild);
+  EX_BANDS.forEach(band => {
+    const g = document.createElement('optgroup'); g.label = band;
+    EXAMPLES.forEach((ex, i) => {
+      if (exampleBand(ex.name) !== band || (!BETA() && / buried radials$/.test(ex.name))) return;
+      const o = document.createElement('option'); o.value = i; o.textContent = ex.name; g.appendChild(o);
+    });
+    if (g.children.length) sel.appendChild(g);
+  });
+}
+buildExamples();
 // G3TXQ dimension table (driver half-length A, reflector length B, tip gap g, height above the 10 m band)
 const HEX_TABLE = [
   { name: '20m', A: 5.537, B: 10.465, g: 0.610, up: 0.965 }, { name: '17m', A: 4.305, B: 8.153, g: 0.470, up: 0.381 },
@@ -3728,11 +3762,16 @@ function newAutoName() {
   const T = WMStart.TYPES[$('#nStart').value], f = newFreq(), b = bandOf(f);
   $('#nName').value = $('#nStart').value === 'empty' ? 'New antenna' : T.label + ', ' + (b || +f.toFixed(4) + ' MHz');
 }
+// the settings of a type; without Beta features the ground-mounted vertical's radials stay above the ground
+function newSettings(kind) {
+  return WMStart.settings(kind).map(st => kind === 'gvert' && st.id === 'rz' && !BETA() ? Object.assign({}, st, { label: 'Radial height (m)', min: 0.04 }) : st);
+}
+const GVERT_HINT = 'A quarter-wave vertical at ground level, fed 5 cm above the ground against radials at the height you set (0.04 m or more). With real ground the soil takes part of the power: a few radials lose a lot, 16 to 32 or more lose little. At resonance about 35–45 Ω with 16 or more quarter-wave radials; fewer or shorter radials lose more power in the soil and raise the impedance. Buried radials: turn on Beta features at the top right.';
 // the settings of the chosen type; values the user typed stay when only the frequency changes
 function renderNewSettings(keep) {
   const kind = $('#nStart').value, T = WMStart.TYPES[kind], d = WMStart.defaults(kind, newFreq());
   const val = (id, def) => (keep && NEW.touched.has(id) && $('#nP_' + id) ? $('#nP_' + id).value : def);
-  const fields = WMStart.settings(kind).map(st => {
+  const fields = newSettings(kind).map(st => {
     if (st.options) return '<label class="fld"><span>' + st.label + '</span><select id="nP_' + st.id + '" data-np="' + st.id + '">' +
       st.options.map(([v, t]) => '<option value="' + v + '"' + (String(val(st.id, d[st.id])) === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
     const isLen = LEN_LABEL.test(st.label);
@@ -3744,12 +3783,12 @@ function renderNewSettings(keep) {
     fields.push('<label class="fld"><span>Material</span><select id="nP_mat" data-np="mat">' + MM.MATERIALS.map((m, i) => '<option value="' + i + '"' + (i === mat ? ' selected' : '') + '>' + m.name + '</option>').join('') + '</select></label>');
   }
   $('#nSet').innerHTML = fields.join('');
-  $('#nHint').textContent = T.hint; $('#nErr').hidden = true;
+  $('#nHint').textContent = kind === 'gvert' && !BETA() ? GVERT_HINT : T.hint; $('#nErr').hidden = true;
 }
 // the settings as numbers, checked against their limits
 function readNewSettings() {
   const kind = $('#nStart').value, T = WMStart.TYPES[kind], p = {};
-  for (const st of WMStart.settings(kind)) {
+  for (const st of newSettings(kind)) {
     const el = $('#nP_' + st.id);
     if (st.options) { p[st.id] = el.value; continue; }
     const isLen = LEN_LABEL.test(st.label), v = isLen ? U.num(el.value) : parseFloat(el.value), sh = x => (isLen ? U.val(x, 2) + ' ' + U.sym : x);
@@ -3774,7 +3813,7 @@ function newModel(kind, name, freq, gtype, p, b) {
   if (b.seg) m.seg = b.seg;
   if (b.ins) m.ins = Object.assign({}, b.ins);
   if (!T.noWire) {
-    const set = WMStart.settings(kind).map(st => st.label.replace(/ \(.*\)$/, '').toLowerCase() + ' ' + (st.options ? st.options.find(o => o[0] === p[st.id])[1].replace(/ \(.*\)$/, '').toLowerCase() : p[st.id] + (/\(m\)/.test(st.label) ? ' m' : /\(°\)/.test(st.label) ? '°' : /\(λ\)/.test(st.label) ? ' λ' : /%/.test(st.label) ? ' %' : '')));
+    const set = newSettings(kind).map(st => st.label.replace(/ \(.*\)$/, '').toLowerCase() + ' ' + (st.options ? st.options.find(o => o[0] === p[st.id])[1].replace(/ \(.*\)$/, '').toLowerCase() : p[st.id] + (/\(m\)/.test(st.label) ? ' m' : /\(°\)/.test(st.label) ? '°' : /\(λ\)/.test(st.label) ? ' λ' : /%/.test(st.label) ? ' %' : '')));
     m.comment = T.label + ' from the New dialog at ' + freq + ' MHz over ' + ['free space', 'perfect ground', 'real ground'][gtype] + ': ' + set.concat([p.d + ' mm ' + MM.MATERIALS[p.mat].name.toLowerCase().replace(/ \(.*\)$/, '')]).join(', ') +
       (T.tune ? '; lengths tuned at the design frequency' + (T.tune === 'swr' ? ' for the lowest SWR' : ' to resonance') + (b.tuned ? '' : ' (no resonance found nearby: check the lengths)') : '') + '.\n' + T.hint;
   }
@@ -3970,7 +4009,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.19.0', SW_DATE = '2026-12-11';
+const SW_VERSION = '1.19.1', SW_DATE = '2026-12-12';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
