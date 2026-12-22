@@ -1375,6 +1375,9 @@ function patternFigures(r) {
     const v = gainAtElevation(r, a);
     rows.push(['Takeoff ' + deg(a), deg(a), deg(r.az) + ' (main)', v != null ? ap + fmt(v, 2) + ' dBi' : '–', 'Gain at this elevation toward the azimuth of maximum gain.']);
   }
+  // the same F/B as in the strip at the top; near the zenith both directions are almost the same one
+  if (Number.isFinite(r.fb)) rows.push(['F/B', deg(r.el), deg(r.az) + ' against ' + deg((r.az + 180) % 360), ap + fmt(r.fb, 1) + ' dB', 'Front-to-back ratio: the maximum gain over the gain in the opposite azimuth at the same elevation.' +
+    (Math.abs(r.el) > 80 ? ' The maximum is (nearly) straight up here, where front and back are almost the same direction, so this says little about lower angles.' : '')]);
   el.innerHTML = '<thead><tr><th>Figure</th><th>Elevation</th><th>Azimuth</th><th>Gain</th><th>What it means</th></tr></thead><tbody>' +
     rows.map(() => '<tr><td></td><td></td><td></td><td></td><td></td></tr>').join('') + '</tbody>';
   el.querySelectorAll('tbody tr').forEach((tr, i) => tr.querySelectorAll('td').forEach((td, j) => { td.textContent = rows[i][j]; }));
@@ -4009,7 +4012,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.19.1', SW_DATE = '2026-12-12';
+const SW_VERSION = '1.19.2', SW_DATE = '2026-12-22';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
