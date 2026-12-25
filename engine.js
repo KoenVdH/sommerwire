@@ -597,6 +597,27 @@
     return { env, values, errors };
   }
 
+  /* The number cells of sources (s), loads (l) and transmission lines (t), with what an empty cell means. Each takes an
+     expression like a wire cell does (GitHub issue #38). cellNumber gives NaN for a cell that is neither empty nor a
+     valid expression: the callers report it, it never counts as 0. A value outside its range (a ratio of 0) falls back
+     to the empty cell's, as it always did. */
+  const CELL_EMPTY = {
+    s: { phase: 0, mag: 1, ratio: 1 },
+    l: { L: 0, C: 0, Q: 0, Qc: 0, Cp: 0, R: 0, X: 0, stack: 1, N: 12, Cs: 3 },
+    t: { z0: 50, vf: 1, len: '', loss: 0, lossF: 0 }
+  };
+  // the cells a load of this type uses: 0 series L/C, 2 parallel L/C, 1 R + jX, 3 ferrite choke, 4 measured table
+  const loadFields = type => (+type === 1 ? ['R', 'X'] : +type === 3 ? ['stack', 'N', 'Cs'] : +type === 4 ? [] : ['L', 'C', 'Q', 'Qc', 'Cp']);
+  function cellNumber(t, field, v, lambda, env) {
+    const empty = CELL_EMPTY[t][field];
+    if (v === undefined || v === null || String(v).trim() === '') return empty;
+    const x = evalExpr(v, lambda, env);
+    if (!Number.isFinite(x)) return NaN;
+    if (['ratio', 'len', 'loss', 'lossF'].includes(field)) return x > 0 ? x : empty;
+    if (field === 'Cs') return x >= 0 ? x : empty;
+    return x || (field === 'mag' ? 0 : empty);
+  }
+
   /* ---------- vector helpers ---------- */
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -1868,7 +1889,7 @@
       }
       const sg = bases.map(b => partSign(b, loc.half, loc.dir));
       for (let i = 0; i < N; i++) if (sg[i]) for (let j = 0; j < N; j++) if (sg[j]) { Zr[i * N + j] += zr * sg[i] * sg[j]; Zi[i * N + j] += zi * sg[i] * sg[j]; }
-      loadsUsed.push({ ld, sg, zr, zi });
+      loadsUsed.push({ li, ld, sg, zr, zi });
     });
 
     // ---- transmission lines ----
@@ -2017,7 +2038,7 @@
     }
     const loadLoss = loadsUsed.map(u => {
       let ir = 0, ii = 0; for (let i = 0; i < N; i++) if (u.sg[i]) { ir += u.sg[i] * Ir[i]; ii += u.sg[i] * Ii[i]; }
-      return { pos: u.ld.pos, P: 0.5 * u.zr * (ir * ir + ii * ii), I: Math.hypot(ir, ii), Z: Math.hypot(u.zr, u.zi), choke: u.ld.type === 3 ? { core: u.ld.core, mix: u.ld.mix, stack: u.ld.stack, N: u.ld.N } : null };
+      return { index: u.li, pos: u.ld.pos, R: u.zr, X: u.zi, P: 0.5 * u.zr * (ir * ir + ii * ii), I: Math.hypot(ir, ii), Z: Math.hypot(u.zr, u.zi), choke: u.ld.type === 3 ? { core: u.ld.core, mix: u.ld.mix, stack: u.ld.stack, N: u.ld.N } : null };
     });
     const lineLoss = lines.map(l => {
       if (!l.y) return 0;
@@ -2915,13 +2936,13 @@
             (model.params ||= []).push({ name: v[0] || '', kind: ['length', 'number', 'angle'].includes(v[1]) ? v[1] : 'number', value: v[2] || '', note: note ? note[1].trim() : '' });
           }
           else if (kind === 'EXPR') {
-            // a wire cell is set by the caller (its radius is stored in mm there); lines and houses here
-            const ref = /^([wth])(\d+)$/i.exec(v[0] || ''), ex = v[2] || '';
+            // a wire cell is set by the caller (its radius is stored in mm there); sources, loads, lines and houses here
+            const ref = /^([wslth])(\d+)$/i.exec(v[0] || ''), ex = v[2] || '';
             if (!ref || !ex) { model.comment = (model.comment ? model.comment + '\n' : '') + raw; return; }
             const n = +ref[2] - 1, t = ref[1].toLowerCase();
             if (t === 'w' && n < model.wires.length && ['x1', 'y1', 'z1', 'x2', 'y2', 'z2', 'r', 'seg'].includes(v[1])) (model.exprs ||= []).push([n, v[1], ex]);
-            else if (t === 't' && model.tls[n] && v[1] === 'len') model.tls[n].len = ex;
-            else if (t === 'h' && model.objects[n] && ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot', 'grid'].includes(v[1])) model.objects[n][v[1]] = ex;
+            else if (CELL_EMPTY[t] && Object.keys(CELL_EMPTY[t]).includes(v[1])) { const x = (t === 's' ? model.sources : t === 'l' ? model.loads : model.tls)[n]; if (x) x[v[1]] = ex; }
+            else if (t === 'h' && model.objects[n] && ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot', 'grid', 'rEarth'].includes(v[1])) model.objects[n][v[1]] = ex;
           }
         });
       }
@@ -2979,7 +3000,7 @@
     }
     const ins = model.ins; if (ins && +ins.t > 0) ext.push('Sommerwire INS: ' + [+ins.t, +ins.er || 1, +ins.tand || 0].join(', ') + (ins.wires && String(ins.wires).trim() ? ', ' + String(ins.wires).trim() : ''));
     const ho = (model.objects || []).filter(o => o.type === 'house').map(o => 'Sommerwire HOUSE: ' + [o.x, o.y, o.len, o.wid, o.eave, o.ridge, o.rot, o.roof, o.grid, o.gutters || 'none', +o.pipes || 0, +o.rEarth || 0].map(v => (typeof v === 'number' ? +(+v).toFixed(4) : v)).join(', '));
-    // design parameters and the cells written as expressions (wires w, lines t, houses h), which the sections above
+    // design parameters and the cells written as expressions (wires w, sources s, loads l, lines t, houses h), which the sections above
     // only hold as numbers; MMANA-GAL keeps these lines as comment text
     (model.params || []).forEach(q => ext.push('Sommerwire PAR: ' + [String(q.name).trim(), q.kind || 'number', String(q.value).replace(/[\s,]+/g, '')].join(', ') +
       (String(q.note || '').trim() ? ', ' + String(q.note).replace(/[\r\n]+/g, ' ').trim() : '')));
@@ -3007,8 +3028,8 @@
     }));
   }
   /* Design parameters as optimizer variables (GitHub issue #31). The numeric model then carries m.ptmpl =
-     { params: [{ name, value, kind }], lambda, cells: [['w' | 't', index, field, expression]] }: the parameters and every
-     wire or line cell written as an expression. A trial gives some parameters a number; the parameters after them and
+     { params: [{ name, value, kind }], lambda, cells: [['w' | 's' | 'l' | 't', index, field, expression]] }: the
+     parameters and every wire, source, load or line cell written as an expression. A trial gives some parameters a number; the parameters after them and
      the cells are evaluated again, so everything that uses a parameter follows it (both halves of an element, all the
      elements of an array), as it does when the value is changed by hand. */
   function paramRebuild(m, set) {
@@ -3018,7 +3039,12 @@
     T.cells.forEach(([t, i, c, ex]) => {
       const v = evalExpr(ex, T.lambda, env);
       if (t === 'w') { const w = m.wires[i]; if (w) w[c] = c === 'r' ? v / 1000 : c === 'seg' ? Math.round(v) || 0 : v; }
-      else if (t === 't') { const x = m.tls[i]; if (x) x.len = Number.isFinite(v) && v > 0 ? v : ''; }
+      else {
+        const x = (t === 's' ? m.sources : t === 'l' ? m.loads : m.tls)[i], n = cellNumber(t, c, ex, T.lambda, env);
+        // such a trial has no meaning, and must not pass for one without the load or line: the optimizer rules it out
+        if (Number.isNaN(n)) throw new Error('With these parameter values ' + ex + ' is not a number.');
+        if (x) x[c] = n;
+      }
     });
   }
   function varValue(m, v) {
@@ -3177,6 +3203,6 @@
     const sg = mesh.segs[loc.seg]; return loc.half % 2 ? sg.p1 : sg.p0;
   }
 
-  root.MM = { paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
+  root.MM = { cellNumber, loadFields, CELL_EMPTY, paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
     varValue, applyVars, evalGoals, makeOptimizer, feedImpedance, findResonance };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

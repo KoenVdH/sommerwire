@@ -67,8 +67,9 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   (a Yagi: height, three element lengths, two spacings), ready for the optimizer.
 - **Share links**: one button makes a link that opens your antenna, with its Calculate settings, for anyone. The
   model travels inside the link (after the `#`), so nothing is uploaded or stored.
-- **Design parameters**: named values (a height, an element length, a spacing, an angle) that any cell can use by
-  name, with `^` and `sqrt sin cos tan atan` in expressions; change one and every wire that uses it follows. The
+- **Design parameters**: named values (a height, an element length, a spacing, an angle) that any cell of wires,
+  sources, loads, lines and houses can use by name, with `^` and `sqrt sin cos tan atan` in expressions; change one
+  and everything that uses it follows. The
   optimizer can vary them, so a whole design is tuned through a few numbers and stays symmetric. Saved in `.maa`
   files and share links, which MMANA-GAL still opens as plain numbers.
 - **Metres or feet, day or night**: lengths shown and typed in metres or feet (files and links stay in metres;

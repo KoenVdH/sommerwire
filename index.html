@@ -126,7 +126,8 @@ nav.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overfl
 .tscroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
-th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 500; padding: 6px 8px; background: var(--field); white-space: nowrap; }
+/* no capitals here: they turn µH into MH and mm into MM */
+th { font-size: 12px; letter-spacing: 0.02em; color: var(--muted); font-weight: 500; padding: 6px 8px; background: var(--field); white-space: nowrap; }
 td.n { padding: 4px 8px; color: var(--muted); font-family: var(--f-mono); width: 2.5em; }
 td input, td select { width: 100%; min-width: 5.6em; border: 0; background: transparent; padding: 6px 8px; font-family: var(--f-mono); font-size: 13px; }
 td input:focus { background: var(--sel); outline: none; }
@@ -181,6 +182,10 @@ table.results.heat td.nm { white-space: normal; min-width: 14em; font-family: va
 #parTbl input[data-c="note"] { width: 100%; min-width: 26em; font-family: var(--f-body); }
 #parTbl td.now { color: var(--muted); white-space: nowrap; }
 #parTbl select[data-c="kind"] { width: auto; min-width: 8em; }
+#parTbl td.x { white-space: nowrap; }
+#parTbl td.x button { padding: 4px 6px; }
+#parTbl td.x button:not([data-del]):hover { color: var(--accent); }
+#parTbl td.x button:disabled { opacity: 0.3; }
 #patFig td:first-child { font-family: var(--f-body); font-weight: 600; }
 #patFig td:last-child { white-space: normal; min-width: 16em; width: 100%; font-family: var(--f-body); color: var(--muted); }
 table.results.heat tr.h-hot td.t { color: var(--bad); font-weight: 700; } table.results.heat tr.h-warm td.t { color: var(--warn); font-weight: 700; }
@@ -303,7 +308,7 @@ footer a { color: var(--accent); }
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center"><h2>Parameters</h2><button type="button" id="addPar">Add parameter</button></div>
-      <p class="hint" id="hintPars">Named design values, such as a height, an element length or a spacing, that any cell can use by name: change one here and every wire that uses it follows. A value may use <span class="mono">R</span>, <span class="mono">I</span>, <span class="mono">F</span>, the functions and the parameters above it. A name has two characters or more, starts with a letter and is case-sensitive. Kind: a length is in metres (in feet when Units is Feet), a number has no unit, an angle is in degrees.</p>
+      <p class="hint" id="hintPars">Named design values, such as a height, an element length or a spacing, that any cell of wires, sources, loads, transmission lines and houses can use by name: change one here and everything that uses it follows. A value may use <span class="mono">R</span>, <span class="mono">I</span>, <span class="mono">F</span>, the functions and the parameters above it; the arrows move a parameter up or down, and + inserts one above it. A name has two characters or more, starts with a letter and is case-sensitive. Kind: a length is in metres (in feet when Units is Feet), a number has no unit, an angle is in degrees.</p>
       <div class="tscroll"><table id="parTbl"><thead><tr><th>#</th><th>Name</th><th>Value</th><th>Kind</th><th>Now</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="card">
@@ -329,7 +334,7 @@ footer a { color: var(--accent); }
       </div>
       <div class="card">
         <div class="row" style="justify-content:space-between;align-items:center"><h2>Loads</h2><button type="button" id="addLoad">Add load</button></div>
-        <p class="hint">Series L/C, a parallel L/C trap, a fixed R + jX, a measured impedance table (from a VNA: paste rows or import a Touchstone .s1p file), or a ferrite choke (put it on the wire that stands for the outside of a coax shield: its impedance follows from the core, the material and the turns, and its loss shows up in the power breakdown). Leave L or C at 0 to leave it out. Q is the coil's, Q C the capacitor's (empty = lossless); Cp is the coil's own self-capacitance, across the coil.</p>
+        <p class="hint">Series L/C, a parallel L/C trap, a fixed R + jX, a measured impedance table (from a VNA: paste rows or import a Touchstone .s1p file), or a ferrite choke (put it on the wire that stands for the outside of a coax shield: its impedance follows from the core, the material and the turns, and its loss shows up in the power breakdown). Every number takes an expression with the parameters, as the wire cells do. Leave L or C at 0 to leave it out. Q is the coil's, Q C the capacitor's (empty = lossless); Cp is the coil's own self-capacitance, across the coil.</p>
         <div class="tscroll"><table id="loadTbl"><thead><tr><th>#</th><th>Position</th><th>Type</th><th>Ferrite choke (core, material, stacked, turns, Cs pF) or measured table</th><th>L µH</th><th>C pF</th><th>Q</th><th>Q C</th><th>Cp pF</th><th>R Ω</th><th>X Ω</th><th></th></tr></thead><tbody></tbody></table></div>
       </div>
     </div>
@@ -523,6 +528,7 @@ footer a { color: var(--accent); }
       <div id="srcRes"></div>
       <div id="effRes"></div>
       <div id="heatRes"></div>
+      <div id="loadRes"></div>
     </div>
   </section>
 
@@ -1143,6 +1149,29 @@ const U = {
   num: v => U.in(parseFloat(v))
 };
 
+/* The number cells of sources, loads and transmission lines (GitHub issue #38): expressions like the wire cells, with
+   lengths in metres. MM.cellNumber gives the value (an empty cell its default) or NaN for one that is wrong. */
+const CELL_ROWS = { s: 'sources', l: 'loads', t: 'tls' };
+const CELL_LABEL = { phase: 'phase', mag: 'volts', ratio: 'balun ratio', L: 'L', C: 'C', Q: 'Q', Qc: 'Q C', Cp: 'Cp', R: 'R', X: 'X', stack: 'cores stacked', N: 'turns', Cs: 'winding capacitance', z0: 'Z0', vf: 'velocity factor', len: 'length', loss: 'loss', lossF: 'loss frequency' };
+const cellFields = (t, row) => (t === 'l' ? MM.loadFields(row.type) : Object.keys(MM.CELL_EMPTY[t]));
+const cellNum = (t, field, v, lam) => MM.cellNumber(t, field, v, lam, paramState(lam).env);
+// the values of a row's cells in use; the cells a load of another type would use get their empty value
+function rowNumbers(t, row, lam, where) {
+  const out = Object.assign({}, MM.CELL_EMPTY[t]);
+  cellFields(t, row).forEach(c => {
+    out[c] = cellNum(t, c, row[c], lam);
+    if (Number.isNaN(out[c]) && where) throw new Error(where + ': ' + CELL_LABEL[c] + ' "' + row[c] + '" is not a number or valid expression.' + paramHint(lam));
+  });
+  return out;
+}
+// the first parameter that is wrong, which may be why a cell is
+function paramHint(lam) {
+  const ps = paramState(lam), pe = ps.errors.findIndex(e => e);
+  return pe >= 0 ? ' Parameter ' + (pe + 1) + ' (' + (S.model.params[pe].name || 'no name') + '): ' + ps.errors[pe] + '.' : '';
+}
+const HOUSE_EXPR = ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot', 'grid', 'rEarth'];
+// a cell of a house that is filled in, but not with a number or valid expression
+const houseBad = (v, lam) => String(v ?? '').trim() !== '' && !Number.isFinite(xpr(v, lam));
 function numObjects() {
   const lam = MM.lambdaOf(+S.model.freq || 14), ev = v => xpr(v, lam);
   return (S.model.objects || []).map(o => ({ type: 'house', x: ev(o.x) || 0, y: ev(o.y) || 0, len: ev(o.len) || 10, wid: ev(o.wid) || 8, eave: ev(o.eave) || 0, ridge: ev(o.ridge) || 0, rot: ev(o.rot) || 0, roof: o.roof === 'metal' ? 'metal' : 'none', grid: ev(o.grid) || 1, gutters: o.gutters === 'metal' ? 'metal' : 'none', pipes: +o.pipes || 0, rEarth: Math.max(0, ev(o.rEarth) || 0) }));
@@ -1168,18 +1197,15 @@ function numericModel() {
   const objects = numObjects(), exp = WMStruct.expandObjects(objects), base = wires.length;
   exp.wires.forEach(w => wires.push({ x1: w.x1, y1: w.y1, z1: w.z1, x2: w.x2, y2: w.y2, z2: w.z2, r: w.r, seg: w.seg }));
   // earth resistance of each downpipe: a resistor at its foot (where it meets the ground)
-  const objLoads = exp.earth.filter(e => e.R > 0).map(e => ({ pos: 'w' + (base + e.index + 1) + 'b', type: 1, L: 0, C: 0, Q: 0, R: e.R, X: 0 }));
-  if (bad >= 0) {
-    const ps = paramState(lam), pe = ps.errors.findIndex(e => e);
-    throw new Error('Wire ' + (bad + 1) + ' has a value that is not a number or valid expression.' + (pe >= 0 ? ' Parameter ' + (pe + 1) + ' (' + (m.params[pe].name || 'no name') + '): ' + ps.errors[pe] + '.' : ''));
-  }
-  return { name: m.name, freq: +m.freq, wires, sources: m.sources.map(s => ({ pos: s.pos, phase: +s.phase || 0, mag: s.mag === '' ? 1 : +s.mag, ratio: +s.ratio > 0 ? +s.ratio : 1 })),
-    loads: m.loads.map(l => ({ pos: l.pos, type: +l.type | 0, L: +l.L || 0, C: +l.C || 0, Q: +l.Q || 0, Qc: +l.Qc || 0, Cp: +l.Cp || 0, R: +l.R || 0, X: +l.X || 0,
-      core: l.core || 'FT240', mix: l.mix || '31', stack: +l.stack || 1, N: +l.N || 12, Cs: +l.Cs >= 0 ? +l.Cs : 3,
+  const objLoads = exp.earth.filter(e => e.R > 0).map(e => ({ pos: 'w' + (base + e.index + 1) + 'b', type: 1, L: 0, C: 0, Q: 0, R: e.R, X: 0, house: true }));
+  if (bad >= 0) throw new Error('Wire ' + (bad + 1) + ' has a value that is not a number or valid expression.' + paramHint(lam));
+  (m.objects || []).forEach((o, i) => HOUSE_EXPR.forEach(c => { if (houseBad(o[c], lam)) throw new Error('House ' + (i + 1) + ': "' + o[c] + '" is not a number or valid expression.' + paramHint(lam)); }));
+  return { name: m.name, freq: +m.freq, wires, sources: m.sources.map((s, i) => Object.assign({ pos: s.pos }, rowNumbers('s', s, lam, 'Source ' + (i + 1)))),
+    loads: m.loads.map((l, i) => Object.assign({ pos: l.pos, type: +l.type | 0 }, rowNumbers('l', l, lam, 'Load ' + (i + 1) + ' (' + l.pos + ')'), { core: l.core || 'FT240', mix: l.mix || '31',
       zf: +l.type === 4 && Array.isArray(l.zf) ? l.zf.map(r => r.map(Number)) : undefined, plane: l.plane })).concat(objLoads),
     xfmr: m.xfmr && m.xfmr.topo ? xfmrNumeric(m.xfmr) : null,
     tuner: m.tuner && m.tuner.type ? { type: m.tuner.type, at: m.tuner.at === 'antenna' ? 'antenna' : 'radio', qL: +m.tuner.qL || 0, qC: +m.tuner.qC || 0, cmax: +m.tuner.cmax || 0, lmax: +m.tuner.lmax || 0 } : null,
-    tls: (m.tls || []).map(t => { const L = xpr(t.len, lam); return { p1: t.p1, p2: t.p2, z0: +t.z0 || 50, vf: +t.vf || 1, len: Number.isFinite(L) && L > 0 ? L : '', rev: !!t.rev, loss: +t.loss > 0 ? +t.loss : 0, lossF: +t.lossF > 0 ? +t.lossF : 0 }; }),
+    tls: (m.tls || []).map((t, i) => Object.assign({ p1: t.p1, p2: t.p2, rev: !!t.rev }, rowNumbers('t', t, lam, 'Transmission line ' + (i + 1)))),
     boom: m.boom && m.boom.mount !== 'none' && +m.boom.d > 0 ? { d: +m.boom.d, mount: m.boom.mount, axis: m.boom.axis || 'x' } : null,
     feed: m.feed && m.feed.cable && +m.feed.len > 0 ? { cable: m.feed.cable, len: +m.feed.len, z0: +m.feed.z0 || 50, vf: +m.feed.vf || 0.66, k1: +m.feed.k1 || 0, k2: +m.feed.k2 || 0, custom: !!m.feed.custom } : null,
     ins: m.ins && +m.ins.t > 0 ? { t: +m.ins.t, er: Math.max(1, +m.ins.er || 1), tand: Math.max(0, +m.ins.tand || 0), wires: insWires(m.ins.wires, base) } : null,
@@ -1238,6 +1264,13 @@ function meshHeights(r) {
   });
   return { feed: p ? p[2] : null, feedAt: r.sources[0].spec, top, topAt: topWire === null ? '' : 'w' + (topWire + 1) };
 }
+// the series impedance each load had in this calculation, with the values it follows from; found: false when its position is not on the antenna
+function loadsUsed(model, r) {
+  return (model.loads || []).map((d, i) => {
+    const u = r.loss.loads.find(x => x.index === i);
+    return { pos: d.pos, type: d.type, house: !!d.house, found: !!u, R: u && u.R, X: u && u.X, L: d.L, C: d.C, Q: d.Q, Qc: d.Qc, Cp: d.Cp, core: d.core, mix: d.mix, stack: d.stack, N: d.N };
+  });
+}
 // early(z): the impedance part, sent before the far field is sampled
 function pack(model, f, early, wins) {
   const g = model.ground.type;
@@ -1263,7 +1296,7 @@ function pack(model, f, early, wins) {
   const grid = { els: gEls, azs: gAzs, tot: gT, h: gH, v: gV };
   return { grid, f, R: a.R, X: a.X, swr: a.swr, z0: a.z0, approx: a.approx, rdf: a.rdf, capDb: a.capDb, gain: a.gain, gainH: a.gainH, gainV: a.gainV, fb: a.fb, el: a.el, az: a.az, pol: a.pol,
     N: r.N, nseg: r.mesh.segs.length, sources: r.sources, Pin: r.Pin, eff: a.eff, feed: a.feed, xfmr: a.xfmr, tuner: a.tuner, heights: meshHeights(r),
-    wireSegments: r.mesh.wireSegs.map(list => list.length), zmat: r.zmat, segs, cutAz: az, cutEl: el, warnings: r.warnings, earthed: r.earthed, ground: g, height: model.ground.height };
+    loads: loadsUsed(model, r), wireSegments: r.mesh.wireSegs.map(list => list.length), zmat: r.zmat, segs, cutAz: az, cutEl: el, warnings: r.warnings, earthed: r.earthed, ground: g, height: model.ground.height };
 }`;
 let worker = null, workerUrl = null;
 const pending = new Map();
@@ -1568,7 +1601,9 @@ function renderParams() {
     '<td><select id="p' + i + 'kind" data-t="p" data-i="' + i + '" data-c="kind" aria-label="Parameter ' + (i + 1) + ' kind">' + PKINDS.map(([v, t]) => '<option value="' + v + '"' + (q.kind === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></td>' +
     '<td class="now" id="p' + i + 'now"></td>' +
     '<td>' + cellInput(q.note, 'id="p' + i + 'note" data-t="p" data-i="' + i + '" data-c="note" spellcheck="true" aria-label="Parameter ' + (i + 1) + ' note"') + '</td>' +
-    '<td class="x"><button type="button" data-del="p" data-i="' + i + '" aria-label="Delete parameter ' + (i + 1) + '">×</button></td></tr>').join('') ||
+    '<td class="x">' + [['up', '↑', 'Move up', i === 0], ['down', '↓', 'Move down', i === m.params.length - 1], ['insert', '+', 'Insert a parameter above this one', false]].map(([a, sign, t, off]) =>
+      '<button type="button" data-pact="' + a + '" data-i="' + i + '" title="' + t + '" aria-label="' + t + ': parameter ' + (i + 1) + '"' + (off ? ' disabled' : '') + '>' + sign + '</button>').join('') +
+    '<button type="button" data-del="p" data-i="' + i + '" aria-label="Delete parameter ' + (i + 1) + '">×</button></td></tr>').join('') ||
     '<tr><td colspan="7" class="hint">No parameters yet.</td></tr>';
 }
 // the value of each parameter as it is now, and the parameters that are wrong
@@ -1620,6 +1655,18 @@ function validateCells() {
   const lam = MM.lambdaOf(+S.model.freq || 14);
   checkParams();
   $$('#wireTbl input').forEach(inp => inp.classList.toggle('bad', !Number.isFinite(xpr(U.unstr(inp.value), lam))));
+  // the number cells of sources, loads, lines and houses: red with the reason when wrong, the value of an expression when right
+  $$('#srcTbl input, #loadTbl input, #tlTbl input, #objTbl input').forEach(inp => {
+    const { t, c } = inp.dataset, i = +inp.dataset.i;
+    if (inp.dataset.tip === undefined) inp.dataset.tip = inp.title;
+    let bad = false, v = '';
+    if (t === 'o') { v = S.model.objects[i][c]; bad = houseBad(v, lam); }
+    else if (CELL_ROWS[t] && c in MM.CELL_EMPTY[t]) { const row = S.model[CELL_ROWS[t]][i]; if (!cellFields(t, row).includes(c)) { inp.classList.remove('bad'); return; } v = row[c]; bad = Number.isNaN(cellNum(t, c, v, lam)); }
+    else return;
+    const isLen = (LEN_COLS[t] || []).includes(c);
+    inp.classList.toggle('bad', bad);
+    inp.title = bad ? 'Not a number or valid expression' : String(v ?? '').trim() !== '' && !isPlainNum(v) ? '= ' + (isLen ? U.len(xpr(v, lam), 4) : +(+xpr(v, lam)).toPrecision(8)) : inp.dataset.tip;
+  });
   $$('#srcTbl input[data-c="pos"], #loadTbl input[data-c="pos"], #tlTbl input[data-c="p1"], #tlTbl input[data-c="p2"]').forEach(inp => {
     const p = MM.parsePos(inp.value); inp.classList.toggle('bad', !p || p.wire >= S.model.wires.length);
   });
@@ -1703,7 +1750,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
   pushUndo();
   if (b.dataset.del === 'w') deleteWire(+b.dataset.i);
-  else ({ s: S.model.sources, l: S.model.loads, t: S.model.tls, o: S.model.objects, p: S.model.params }[b.dataset.del]).splice(+b.dataset.i, 1);
+  else if (b.dataset.del === 'p') { const k = +b.dataset.i; S.model.params.splice(k, 1); moveParVars(j => (j === k ? -1 : j > k ? j - 1 : j)); }
+  else ({ s: S.model.sources, l: S.model.loads, t: S.model.tls, o: S.model.objects }[b.dataset.del]).splice(+b.dataset.i, 1);
   renderTables(); renderInspector(); changed();
 });
 $('#addWire').onclick = () => {
@@ -1713,11 +1761,31 @@ $('#addWire').onclick = () => {
   renderTables(); changed();
   const last = S.model.wires.length - 1; const el = $('#w' + last + 'x2'); el && el.focus();
 };
-$('#addPar').onclick = () => {
+// The optimizer's variables point at parameters by row: after the rows change they follow their parameter. to(k) is
+// the new row of the parameter that was in row k, or -1 when it is gone; the variable then goes too.
+function moveParVars(to) {
+  const O = S.opt, had = O.key, isKey = had !== undefined && had === optKey(O.vars.map(varSpec));
+  [O.vars, O.specs || []].forEach(list => list.forEach(v => { if (v.type === 'param') v.idx = to(+v.idx); }));
+  O.vars = O.vars.filter(v => v.type !== 'param' || v.idx >= 0);
+  if (isKey) O.key = optKey(O.specs);
+}
+// a new parameter in row k, before the one that is there now
+function addParam(k) {
   const ps = S.model.params; let n = ps.length + 1; while (ps.some(q => q.name === 'P' + n)) n++;
-  pushUndo(); ps.push({ name: 'P' + n, value: '1', kind: 'length', note: '' }); renderTables(); changed();
-  const el = $('#p' + (ps.length - 1) + 'name'); if (el) { el.focus(); el.select(); }
-};
+  pushUndo(); ps.splice(k, 0, { name: 'P' + n, value: '1', kind: 'length', note: '' }); moveParVars(j => (j >= k ? j + 1 : j)); renderTables(); changed();
+  const el = $('#p' + k + 'name'); if (el) { el.focus(); el.select(); }
+}
+$('#addPar').onclick = () => addParam(S.model.params.length);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pact]'); if (!b) return;
+  const a = b.dataset.pact, k = +b.dataset.i, ps = S.model.params;
+  if (a === 'insert') { addParam(k); return; }
+  const j = a === 'up' ? k - 1 : k + 1; if (j < 0 || j >= ps.length) return;
+  pushUndo(); [ps[k], ps[j]] = [ps[j], ps[k]]; moveParVars(q => (q === k ? j : q === j ? k : q)); renderTables(); changed();
+  // the same button of the moved row, so that a row can be moved on; at the end of the table its other arrow
+  const row = act => $('#parTbl [data-pact="' + act + '"][data-i="' + j + '"]'), same = row(a), el = same && !same.disabled ? same : row(a === 'up' ? 'down' : 'up');
+  if (el) el.focus();
+});
 // renaming a parameter renames it in every cell that uses it
 const nameRe = n => new RegExp('(?<![A-Za-z0-9_])' + n + '(?![A-Za-z0-9_])', 'g');
 document.addEventListener('focusin', e => { const t = e.target; if (t.dataset && t.dataset.t === 'p' && t.dataset.c === 'name') t.dataset.old = t.value; });
@@ -1727,8 +1795,8 @@ document.addEventListener('change', e => {
   if (!was || was === now || MM.paramNameError(was) || MM.paramNameError(now, m.params.filter((q, k) => k !== +t.dataset.i).map(q => q.name))) return;
   const re = nameRe(was), sw = v => (typeof v === 'string' ? v.replace(re, now) : v);
   m.wires.forEach(w => WCOLS.forEach(c => { w[c] = sw(w[c]); }));
-  m.tls.forEach(x => { x.len = sw(x.len); });
-  m.objects.forEach(o => ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot', 'grid'].forEach(c => { o[c] = sw(o[c]); }));
+  Object.entries(CELL_ROWS).forEach(([t, rows]) => m[rows].forEach(x => Object.keys(MM.CELL_EMPTY[t]).forEach(c => { if (typeof x[c] === 'string') x[c] = sw(x[c]); })));
+  m.objects.forEach(o => HOUSE_EXPR.forEach(c => { o[c] = sw(o[c]); }));
   m.params.forEach(q => { q.value = sw(q.value); });
   renderTables(); renderInspector(); changed();
 });
@@ -1978,7 +2046,7 @@ function voltagesFor() {
   const out = MM.voltagesFor(z, I), vm = v => Math.hypot(v.Vr, v.Vi), top = Math.max(...out.map(vm));
   const ri = z.specs.indexOf(S.phaseRef), src = (S.model.sources || []).find(s => s.pos === S.phaseRef);
   let target = [1, 0];
-  if (src) { const m = src.mag === undefined || src.mag === '' ? 1 : +src.mag, a = (+src.phase || 0) * Math.PI / 180; if (m > 0) target = [m * Math.cos(a), m * Math.sin(a)]; }
+  if (src) { const q = rowNumbers('s', src), m = q.mag, a = (q.phase || 0) * Math.PI / 180; if (m > 0) target = [m * Math.cos(a), m * Math.sin(a)]; }
   const base = ri >= 0 && vm(out[ri]) > 1e-9 * top ? out[ri] : out.reduce((a, b) => vm(b) > vm(a) ? b : a);
   if (!(vm(base) > 0)) return null;
   const d = base.Vr ** 2 + base.Vi ** 2, kr = (target[0] * base.Vr + target[1] * base.Vi) / d, ki = (target[1] * base.Vr - target[0] * base.Vi) / d, k2 = kr * kr + ki * ki;
@@ -2051,7 +2119,7 @@ function renderResults() {
     let ref = null;
     if (many) {
       const specs = r.sources.map(s => s.spec);
-      if (!specs.includes(S.phaseRef)) { const z0 = (S.model.sources || []).find(x => specs.includes(x.pos) && !(+x.phase)); S.phaseRef = z0 ? z0.pos : specs[0]; }
+      if (!specs.includes(S.phaseRef)) { const z0 = (S.model.sources || []).find(x => specs.includes(x.pos) && !cellNum('s', 'phase', x.phase)); S.phaseRef = z0 ? z0.pos : specs[0]; }
       ref = r.sources.find(s => s.spec === S.phaseRef);
     }
     const nul = s => !(mag(s) > 1e-6 * top), refOk = ref && !nul(ref);
@@ -2116,6 +2184,17 @@ function heatSection(r, e, pw, duty, ch, amb) {
     notes.map(n => '<li>' + n + '</li>').join('') +
     (rows.length ? '<li>Steady state in still air: natural convection, ΔT = P / (10 W/m²K × core surface), as N1FD (K1FQL) uses. A short transmission stays cooler; a box in the sun makes it worse.</li>' : '') + '</ul>';
 }
+// the loads as the last calculation used them (GitHub issue #38): the values the cells came to, and R + jX
+function renderLoads(r) {
+  const box = $('#loadRes'), ls = (r && r.loads) || [];
+  if (!ls.length) { box.innerHTML = ''; return; }
+  const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;'), g = x => String(+(+x).toPrecision(6)), z = x => fmt(x, Math.abs(x) < 10 ? 3 : Math.abs(x) < 1000 ? 2 : 1);
+  const parts = l => (l.house ? 'Downpipe to earth' : l.type === 1 ? 'R + jX' : l.type === 4 ? 'Measured table' : l.type === 3 ? 'Ferrite choke: ' + (l.stack > 1 ? g(l.stack) + ' × ' : '') + l.core + '-' + l.mix + ', ' + g(l.N) + ' turns'
+    : (l.type === 2 ? 'Parallel: ' : 'Series: ') + ([l.L ? 'L ' + g(l.L) + ' µH' + (l.Q > 0 ? ', Q ' + g(l.Q) : '') + (l.Cp > 0 ? ', Cp ' + g(l.Cp) + ' pF' : '') : '', l.C ? 'C ' + g(l.C) + ' pF' + (l.Qc > 0 ? ', Q C ' + g(l.Qc) : '') : ''].filter(Boolean).join(', ') || 'no L and no C'));
+  box.innerHTML = '<h3>Loads as calculated <small>at ' + fmt(r.f, 3) + ' MHz</small></h3><div class="tscroll"><table class="results"><thead><tr><th>#</th><th>Position</th><th>Load</th><th>R Ω</th><th>X Ω</th></tr></thead><tbody>' +
+    ls.map((l, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(l.pos) + '</td><td>' + esc(parts(l)) + '</td>' + (l.found ? '<td>' + z(l.R) + '</td><td>' + z(l.X) + '</td>' : '<td colspan="2">not used: no such position</td>') + '</tr>').join('') +
+    '</tbody></table></div><p class="hint">The impedance in series with the wire at that point. X above 0 is inductive, below 0 capacitive.</p>';
+}
 const effPct = x => (x >= 0.995 ? fmt(100 * x, 1) : x >= 0.1 ? fmt(100 * x, 1) : fmt(100 * x, 2));
 // where the power fed to the antenna goes
 /* The stages between the radio and the antenna, from the radio: tuner at the radio (or a radio without one), feed
@@ -2133,6 +2212,7 @@ const partTxt = q => (q.k === 'L' ? 'coil ' + fmt(q.v * 1e6, q.v < 1e-6 ? 3 : 2)
 const tunerName = tu => (tu.type === 'none' ? 'No tuner' : tu.type === 'ideal' ? 'Ideal tuner' : tu.type === 'T' ? 'T-network tuner' : 'L-network tuner') + (tu.type === 'none' ? '' : tu.at === 'antenna' ? ' at the antenna' : ' at the radio');
 function renderEffBreakdown(r) {
   const box = $('#effRes'), e = r && r.eff;
+  renderLoads(r);
   if (!e || !(e.Pin > 0)) { box.innerHTML = ''; $('#heatRes').innerHTML = ''; return; }
   // with anything in front of the antenna every share is of the power the radio delivers (or, without a tuner, could deliver)
   const ch = chainOf(r), k = ch.k, fl = r.feed, xf = r.xfmr, tu = r.tuner;
@@ -2247,7 +2327,12 @@ function snapshot() { return JSON.stringify({ w: S.model.wires, s: S.model.sourc
 function edButtons() { $('#edUndo').disabled = !ED.undo.length; $('#edRedo').disabled = !ED.redo.length; }
 function pushUndo(snap) { ED.undo.push(snap || snapshot()); if (ED.undo.length > 100) ED.undo.shift(); ED.redo = []; edButtons(); }
 function restore(str) {
-  const o = JSON.parse(str); S.model.wires = o.w; S.model.sources = o.s; S.model.loads = o.l; S.model.tls = o.t || []; S.model.objects = o.o || []; if (o.p) S.model.params = o.p;
+  const o = JSON.parse(str); S.model.wires = o.w; S.model.sources = o.s; S.model.loads = o.l; S.model.tls = o.t || []; S.model.objects = o.o || []; 
+  if (o.p) {
+    // the optimizer's variables follow their parameter by name; one that undo renamed is still in the same row
+    const was = S.model.params.map(q => q.name); S.model.params = o.p;
+    moveParVars(k => { const j = o.p.findIndex(q => q.name === was[k]); return j >= 0 ? j : k < o.p.length && !was.includes(o.p[k].name) ? k : -1; });
+  }
   if (o.i) { S.model.ins = o.i; $('#iT').value = o.i.t || 0; $('#iEr').value = o.i.er; $('#iTd').value = o.i.tand; $('#iW').value = o.i.wires || ''; }
   if (ED.sel && !S.model.wires[ED.sel.wire]) ED.sel = null;
   ED.start = null; renderTables(); renderInspector(); changed(); edButtons();
@@ -3534,8 +3619,10 @@ function autoRange(v) {
   else { v.min = r3(now - 0.5); v.max = r3(now + 0.5); }
 }
 function newVar(type, idx) { const v = { type, idx, detail: VDETAIL[type][0][0], min: 0, max: 1 }; autoRange(v); return v; }
+// which variables a run was made with, to show its best values only beside those
+const optKey = specs => JSON.stringify(specs.map(s => [s.type, s.idx, s.axis, s.end, s.field]));
 function bestFor(i) {
-  const b = S.opt.best; if (!b || S.opt.key !== JSON.stringify(S.opt.vars.map(varSpec).map(s => [s.type, s.idx, s.axis, s.end, s.field]))) return null;
+  const b = S.opt.best; if (!b || S.opt.key !== optKey(S.opt.vars.map(varSpec))) return null;
   return b.vals[i];
 }
 // wire variables are lengths or positions in metres, shown in the display unit; load values keep their own units
@@ -3574,7 +3661,7 @@ $('#varTbl').addEventListener('click', e => { const b = e.target.closest('[data-
 $('#addVarPars').onclick = () => {
   const ps = paramState();
   S.model.params.forEach((q, k) => { if (ps.errors[k] === '' && paramUse(k).cells && !S.opt.vars.some(v => v.type === 'param' && v.idx === k)) S.opt.vars.push(newVar('param', k)); });
-  if (!S.model.params.length) optStatus('This model has no parameters: add them on the Geometry tab, and use them in the wire cells.');
+  if (!S.model.params.length) optStatus('This model has no parameters: add them on the Geometry tab, and use them in the cells of wires, loads, sources or lines.');
   renderVars();
 };
 $('#addVar').onclick = () => { if (!S.model.wires.length) return; S.opt.vars.push(newVar('len-c', 0)); renderVars(); };
@@ -3604,20 +3691,20 @@ function optProgress(p) {
   optStatus((S.opt.running ? 'Running · ' : '') + 'step ' + p.evals + ' of ' + p.maxEval + ' · cost ' + fmt(p.start ? p.start.cost : NaN, 3) + ' → ' + fmt(p.best ? p.best.cost : NaN, 3));
   renderVars(); renderOptTable(); drawOpt();
 }
-// what a parameter reaches: itself and the parameters after it that use it, and whether wire or line cells (which
+// what a parameter reaches: itself and the parameters after it that use it, and whether wire, source, load or line cells (which
 // the optimizer rebuilds) or house sizes (which it does not) use any of them
 const idsIn = v => String(v ?? '').match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
 function paramUse(k) {
   const m = S.model, reach = new Set([m.params[k].name]);
   m.params.forEach((q, j) => { if (j > k && idsIn(q.value).some(n => reach.has(n))) reach.add(q.name); });
   const uses = v => idsIn(v).some(n => reach.has(n));
-  return { cells: m.wires.some(w => WCOLS.some(c => uses(w[c]))) || m.tls.some(t => uses(t.len)), houses: m.objects.some(o => HOUSE_EXPR.some(c => uses(o[c]))) };
+  return { cells: m.wires.some(w => WCOLS.some(c => uses(w[c]))) || Object.entries(CELL_ROWS).some(([t, rows]) => m[rows].some(x => cellFields(t, x).some(c => uses(x[c])))), houses: m.objects.some(o => HOUSE_EXPR.some(c => uses(o[c]))) };
 }
-// the parameters and every wire or line cell written as an expression, for the optimizer to rebuild in each trial
+// the parameters and every wire, source, load or line cell written as an expression, for the optimizer to rebuild in each trial
 function paramTemplate() {
   const m = S.model, cells = [];
   m.wires.forEach((w, i) => WCOLS.forEach(c => { if (!isPlainNum(w[c])) cells.push(['w', i, c, String(w[c])]); }));
-  m.tls.forEach((t, i) => { if (!isPlainNum(t.len)) cells.push(['t', i, 'len', String(t.len)]); });
+  Object.entries(CELL_ROWS).forEach(([t, rows]) => m[rows].forEach((x, i) => cellFields(t, x).forEach(c => { if (!isPlainNum(x[c]) && String(x[c] ?? '').trim() !== '') cells.push([t, i, c, String(x[c])]); })));
   return { lambda: MM.lambdaOf(+m.freq || 14), params: m.params.map(q => ({ name: q.name, value: q.value, kind: q.kind })), cells };
 }
 $('#optStart').onclick = async () => {
@@ -3634,8 +3721,8 @@ $('#optStart').onclick = async () => {
       if (paramState().errors[s.idx]) { optStatus('Variable ' + (i + 1) + ': parameter ' + (q.name || s.idx + 1) + ' is not valid (' + paramState().errors[s.idx] + ').'); return; }
       if (specs.some((o, j) => j < i && o.type === 'param' && o.idx === s.idx)) { optStatus('Variable ' + (i + 1) + ': parameter ' + q.name + ' is already a variable.'); return; }
       const use = paramUse(s.idx);
-      if (use.houses) { optStatus('Variable ' + (i + 1) + ': a house size uses parameter ' + q.name + '. The optimizer rebuilds wires and transmission lines only; use a separate parameter for the house.'); return; }
-      if (!use.cells) { optStatus('Variable ' + (i + 1) + ': no wire or transmission line uses parameter ' + q.name + ', so changing it changes nothing.'); return; }
+      if (use.houses) { optStatus('Variable ' + (i + 1) + ': a house size uses parameter ' + q.name + '. The optimizer rebuilds wires, sources, loads and transmission lines, not houses; use a separate parameter for the house.'); return; }
+      if (!use.cells) { optStatus('Variable ' + (i + 1) + ': no wire, source, load or transmission line uses parameter ' + q.name + ', so changing it changes nothing.'); return; }
     }
     if (!Number.isFinite(MM.varValue(model, s))) { optStatus('Variable ' + (i + 1) + ' points at a wire or load that does not exist.'); return; }
   }
@@ -3645,7 +3732,7 @@ $('#optStart').onclick = async () => {
   if (!(goals.swr.w || goals.jx.w || goals.gain.w || goals.fb.w || goals.el.w)) { optStatus('Give at least one goal a weight above 0.'); return; }
   const maxEval = Math.min(5000, Math.max(10, Math.round(+$('#oMax').value) || 300));
   Object.assign(S.opt, { running: true, stopFlag: false, best: null, start: null, history: [], specs, baseKey: JSON.stringify(S.model),
-    key: JSON.stringify(specs.map(s => [s.type, s.idx, s.axis, s.end, s.field])) });
+    key: optKey(specs) });
   $('#optStart').disabled = true; $('#optStop').disabled = false; $('#optApply').disabled = true;
   renderVars(); optStatus('Starting…');
   S.opt.worker = workerUrl ? makeWorker() : null;
@@ -3682,11 +3769,11 @@ $('#optApply').onclick = () => {
   const nm = MM.applyVars(base, S.opt.specs, b.vals);
   let n = 0, nx = 0, np = 0;
   nm.wires.forEach((w, i) => ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'].forEach(c => { if (S.model.wires[i] && Math.abs(w[c] - withPars.wires[i][c]) > 1e-9) { if (!isPlainNum(S.model.wires[i][c])) nx++; S.model.wires[i][c] = String(r3(w[c])); n++; } }));
-  nm.loads.forEach((l, i) => ['L', 'C', 'R', 'X'].forEach(c => { if (S.model.loads[i] && Math.abs((+l[c] || 0) - (+base.loads[i][c] || 0)) > 1e-12) { S.model.loads[i][c] = r3(l[c]); n++; } }));
+  nm.loads.forEach((l, i) => ['L', 'C', 'R', 'X'].forEach(c => { if (S.model.loads[i] && Math.abs((+l[c] || 0) - (+withPars.loads[i][c] || 0)) > 1e-12) { if (!isPlainNum(S.model.loads[i][c])) nx++; S.model.loads[i][c] = r3(l[c]); n++; } }));
   pIdx.forEach(i => { const q = S.model.params[S.opt.specs[i].idx]; if (q) { q.value = String(r6(b.vals[i])); np++; } });
   renderTables(); changed(true); renderVars();
   $('#optApply').disabled = true;
-  optStatus('Applied: ' + (np ? np + ' parameter' + (np === 1 ? '' : 's') + (n ? ' and ' : '') : '') + (n || !np ? n + ' value' + (n === 1 ? '' : 's') : '') + ' changed in the model.' + (np ? ' The wires that use the parameters follow them and keep their expressions.' : '') + (nx ? ' ' + nx + ' of these cells held an expression (R or a parameter) and now hold a number.' : '') + (moved ? ' The model had been edited since the run started, so check the result.' : '') + ' The readout above shows the new result.');
+  optStatus('Applied: ' + (np ? np + ' parameter' + (np === 1 ? '' : 's') + (n ? ' and ' : '') : '') + (n || !np ? n + ' value' + (n === 1 ? '' : 's') : '') + ' changed in the model.' + (np ? ' The cells that use the parameters follow them and keep their expressions.' : '') + (nx ? ' ' + nx + ' of these cells held an expression (R or a parameter) and now hold a number.' : '') + (moved ? ' The model had been edited since the run started, so check the result.' : '') + ' The readout above shows the new result.');
 };
 
 /* ---------------- files ---------------- */
@@ -3874,16 +3961,17 @@ $('#fileIn').onchange = e => {
 };
 // a cell that holds a plain number (written as such); anything else is an expression, kept in a Sommerwire EXPR line
 const isPlainNum = v => typeof v === 'number' || /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(String(v ?? ''));
-const HOUSE_EXPR = ['x', 'y', 'len', 'wid', 'eave', 'ridge', 'rot', 'grid'];
 function maaFile() {
   const m = S.model, lam = MM.lambdaOf(+m.freq), exprs = [];
   const ev = v => { const x = xpr(v, lam); return Number.isFinite(x) ? x : 0; };
   const keep = (ref, field, v) => { if (!isPlainNum(v) && String(v ?? '').trim() !== '') exprs.push([ref, field, String(v)]); };
   m.wires.forEach((w, i) => WCOLS.forEach(c => keep('w' + (i + 1), c, w[c])));
-  m.tls.forEach((t, i) => keep('t' + (i + 1), 'len', t.len));
+  Object.entries(CELL_ROWS).forEach(([t, rows]) => m[rows].forEach((x, i) => cellFields(t, x).forEach(c => keep(t + (i + 1), c, x[c]))));
+  // these cells as numbers for the sections of the file; one that is wrong counts as empty there, and its text is kept
+  const nums = t => m[CELL_ROWS[t]].map(x => { const v = rowNumbers(t, x, lam); Object.keys(v).forEach(c => { if (Number.isNaN(v[c])) v[c] = MM.CELL_EMPTY[t][c]; }); return Object.assign({}, x, v); });
   m.objects.filter(o => o.type === 'house').forEach((o, i) => HOUSE_EXPR.forEach(c => keep('h' + (i + 1), c, o[c])));
   const out = Object.assign({}, m, { exprs, wires: m.wires.map(w => ({ x1: ev(w.x1), y1: ev(w.y1), z1: ev(w.z1), x2: ev(w.x2), y2: ev(w.y2), z2: ev(w.z2), r: ev(w.r) / 1000, seg: Math.round(ev(w.seg)) })),
-    tls: m.tls.map(t => Object.assign({}, t, { len: ev(t.len) })),
+    sources: nums('s'), loads: nums('l'), tls: nums('t'),
     objects: m.objects.map(o => { const c = Object.assign({}, o); HOUSE_EXPR.forEach(k => { if (!isPlainNum(o[k])) c[k] = ev(o[k]); }); return c; }) });
   const name = (String(m.name || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'antenna') + '.maa';
   return { text: MM.toMAA(out), name };
@@ -4012,7 +4100,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.19.2', SW_DATE = '2026-12-22';
+const SW_VERSION = '1.20.0', SW_DATE = '2026-12-25';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
