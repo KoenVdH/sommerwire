@@ -75,6 +75,15 @@ test('expression cells come back from a .maa file, which holds their numbers', (
   assert.equal(b.comment, '');
 });
 
+test('source volts and phase come back from a .maa file unrounded', () => {
+  const sources = [{ pos: 'w1b', phase: -93.27, mag: 0.8437, ratio: 1 }, { pos: 'w2b', phase: 0, mag: 0.04, ratio: 1 }, { pos: 'w3b', phase: 120, mag: 10, ratio: 1 }];
+  const m = trapped({ L: 1, C: 50 }, { sources }), text = page(m).maaFile().text, b = MM.parseMAA(text);
+  assert.match(text, /w1b,\t-93\.27,\t0\.8437\r\nw2b,\t0\.0,\t0\.04\r\nw3b,\t120\.0,\t10\.0\r\n/);
+  assert.deepEqual(b.sources.map(s => [s.pos, s.phase, s.mag]), sources.map(s => [s.pos, s.phase, s.mag]));
+  const z = x => MM.solve(x, 21).sources.map(s => [s.R, s.X]), was = page(m).numericModel();
+  assert.deepEqual(z(Object.assign({}, was, { sources: b.sources })), z(was));
+});
+
 test('the optimizer varies a parameter that only a load uses', () => {
   const pg = page(trapped({ L: 'Ltrap', C: '50/Ltrap', Q: 200 }, { params: [P('Ltrap', '1')] }));
   assert.equal(pg.paramUse(0).cells, true);

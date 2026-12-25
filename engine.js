@@ -2957,7 +2957,9 @@
     L.push(model.name || 'Untitled', '*', (+model.freq).toFixed(3), '***Wires***', String(model.wires.length));
     model.wires.forEach(w => L.push([w.x1, w.y1, w.z1, w.x2, w.y2, w.z2].map(f).join(',\t') + ',\t' + (+w.r).toExponential(3) + ',\t' + (w.seg | 0)));
     L.push('*** Source ***', model.sources.length + ',\t1');
-    model.sources.forEach(s => L.push(s.pos + ',\t' + (+s.phase).toFixed(1) + ',\t' + (+s.mag).toFixed(1)));
+    // volts and phase in full, with at least one decimal as MMANA writes them: a phased array depends on the rest
+    const dec = x => (+x).toFixed(10).replace(/(\.\d+?)0+$/, '$1');
+    model.sources.forEach(s => L.push(s.pos + ',\t' + dec(s.phase) + ',\t' + dec(s.mag)));
     L.push('*** Load ***', model.loads.length + ',\t1');
     model.loads.forEach(d => {
       if (+d.type === 3) { const z = chokeZ(d, (+model.freq || 14) * 1e6); L.push(d.pos + ',\t1,\t' + +z[0].toFixed(3) + ',\t' + +z[1].toFixed(3)); return; }
