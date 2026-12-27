@@ -2882,7 +2882,7 @@
           }
           const zp = /^\s*Sommerwire ZFPLANE:\s*([^,]*)(?:,(.*))?$/i.exec(line);
           if (zp) { extra.push(['ZFPLANE', [zp[1].trim(), (zp[2] || '').trim()], line]); return; }
-          const ex = /^\s*Sommerwire (SRC|LOAD|INS|MAT|BOOM|FEED|CHOKE|XFMR|DUTY|TUNER|ZF|GND|PAR|EXPR):\s*(.*)$/i.exec(line);
+          const ex = /^\s*Sommerwire (SRC|LOAD|INS|MAT|BOOM|FEED|CHOKE|XFMR|DUTY|TUNER|ZF|GND|PAR|EXPR|BANDS):\s*(.*)$/i.exec(line);
           if (ex) { extra.push([ex[1].toUpperCase(), ex[2].split(/[,\t]+/).map(x => x.trim()), line]); return; }
           const mm = /^\s*(?:Sommerwire|WireModel) TL:\s*(.*)$/i.exec(line);
           if (!mm) { keep.push(line); return; }
@@ -2930,6 +2930,7 @@
             model.ground.sigma = Number.isFinite(sig) && sig >= 0 ? sig / 1000 : 0.005;
             model.ground.nf = GROUND_METHODS.includes(String(v[2] || '').toLowerCase()) ? String(v[2]).toLowerCase() : 'sommerfeld';
           }
+          else if (kind === 'BANDS') model.bands = bandList(v);
           else if (kind === 'MAT') { const m = parseInt(v[0], 10); if (m >= 0 && m < MATERIALS.length) model.material = m; }
           else if (kind === 'PAR') {
             const note = /^\s*Sommerwire PAR:\s*[^,]*,[^,]*,[^,]*,\s*(.*)$/i.exec(raw);
@@ -3000,6 +3001,7 @@
       const eps = +gr.eps > 0 ? +gr.eps : 13, sig = Number.isFinite(+gr.sigma) && gr.sigma !== '' && +gr.sigma >= 0 ? +gr.sigma : 0.005;
       ext.push('Sommerwire GND: ' + [+eps.toPrecision(10), +(sig * 1000).toPrecision(10), GROUND_METHODS.includes(gr.nf) ? gr.nf : 'sommerfeld'].join(', '));
     }
+    const bands = bandList(model.bands); if (bands.length) ext.push('Sommerwire BANDS: ' + bands.join(', '));
     const ins = model.ins; if (ins && +ins.t > 0) ext.push('Sommerwire INS: ' + [+ins.t, +ins.er || 1, +ins.tand || 0].join(', ') + (ins.wires && String(ins.wires).trim() ? ', ' + String(ins.wires).trim() : ''));
     const ho = (model.objects || []).filter(o => o.type === 'house').map(o => 'Sommerwire HOUSE: ' + [o.x, o.y, o.len, o.wid, o.eave, o.ridge, o.rot, o.roof, o.grid, o.gutters || 'none', +o.pipes || 0, +o.rEarth || 0].map(v => (typeof v === 'number' ? +(+v).toFixed(4) : v)).join(', '));
     // design parameters and the cells written as expressions (wires w, sources s, loads l, lines t, houses h), which the sections above
@@ -3009,6 +3011,12 @@
     (model.exprs || []).forEach(([ref, field, ex]) => ext.push('Sommerwire EXPR: ' + ref + ', ' + field + ', ' + String(ex).replace(/[\s,]+/g, '')));
     L.push('### Comment ###', [model.comment || ''].concat(tl, ho, ext).filter(x => x !== '').join('\r\n'));
     return L.join('\r\n') + '\r\n';
+  }
+
+  // the band strip's frequencies in MHz: positive numbers, ascending, each once, at most 16
+  function bandList(list) {
+    const fl = (Array.isArray(list) ? list : []).map(v => +(+v).toFixed(6)).filter(f => f > 0 && Number.isFinite(f)).sort((a, b) => a - b);
+    return fl.filter((f, i) => !i || f !== fl[i - 1]).slice(0, 16);
   }
 
   function maaWatts(value) {
@@ -3205,6 +3213,6 @@
     const sg = mesh.segs[loc.seg]; return loc.half % 2 ? sg.p1 : sg.p0;
   }
 
-  root.MM = { cellNumber, loadFields, CELL_EMPTY, paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
+  root.MM = { bandList, cellNumber, loadFields, CELL_EMPTY, paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
     varValue, applyVars, evalGoals, makeOptimizer, feedImpedance, findResonance };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

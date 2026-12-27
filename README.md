@@ -53,6 +53,8 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Frequency sweep** over a custom range, one HF or VHF/UHF amateur band, both 2 m and 70 cm at once (split axis), or the whole
   HF range (IARU Region 1, 2 or 3), with SWR,
   R/jX, gain and F/B charts, a Smith chart and a per-band summary. Runs on all processor cores.
+- **Band strip**: a button per band under the readout with SWR, impedance, F/B and RDF, in view while you edit; choose one
+  to calculate there. The list of bands is saved in `.maa` files and share links.
 - **Optimizer** (bounded Nelder–Mead) for design parameters, lengths, positions and load values against SWR, jX, gain, F/B and
   elevation goals over several frequencies.
 - **Examples**: Yagi, a 20 m Yagi of telescoping tubes on a metal boom, dipoles, inverted V, ground plane, quad loop, loaded dipole, 80/40 m trap dipole, fan dipole, OCF dipole, G5RV, ZS6BKW, delta loop, horizontal loop, Moxon,
