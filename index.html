@@ -563,7 +563,7 @@ footer a { color: var(--accent); }
       <div class="row" style="justify-content:space-between;align-items:center">
         <h2>Far-field patterns</h2>
         <div class="toolbar">
-          <select id="polSel" aria-label="Polarization shown"><option value="tot">Total field</option><option value="h">Horizontal</option><option value="v">Vertical</option><option value="all">All three</option></select>
+          <select id="polSel" aria-label="Polarization shown"><option value="tot">Total field</option><option value="h">Horizontal</option><option value="v">Vertical</option><option value="hv">Horizontal + vertical</option></select>
           <button type="button" id="holdBtn">Hold for comparison</button>
           <button type="button" id="dropHold" class="ghost" hidden>Clear held</button>
         </div>
@@ -598,7 +598,7 @@ footer a { color: var(--accent); }
       </div>
       <div class="canvasbox view3d" id="ffBox"><canvas id="ff3d"></canvas><div class="overlay-note">Drag to rotate · wheel or pinch to zoom</div></div>
       <div class="legend" id="ffLegend"></div>
-      <p class="hint">Same scale as the plots above: distance from the centre is dB relative to the maximum, down to −40 dB, sampled every 5°. It follows the polarization chosen above ("All three" shows the total field).</p>
+      <p class="hint">Same scale as the plots above: distance from the centre is dB relative to the maximum, down to −40 dB, sampled every 5°. It follows the polarization chosen above ("Horizontal + vertical" shows the total field).</p>
     </div>
   </section>
 
@@ -3060,14 +3060,14 @@ function drawPatterns() {
   const r = S.last;
   if (!r) { prep(az); prep($('#elPlot')); return; }
   const mode = $('#polSel').value;
-  const acc = css('--accent'), tr2 = css('--trace2'), tr3 = css('--trace3'), muted = css('--muted');
+  const acc = css('--accent'), tr2 = css('--trace2'), muted = css('--muted');
   const pick = (cut, col) => cut.map(p => [p[0], p[col]]);
   const build = (cut, heldCut) => {
     const out = [];
     if (heldCut) out.push({ pts: pick(heldCut, 1), color: muted, dash: true, width: 1.5 });
-    if (mode === 'tot' || mode === 'all') out.push({ pts: pick(cut, 1), color: acc });
-    if (mode === 'h' || mode === 'all') out.push({ pts: pick(cut, 2), color: mode === 'all' ? tr2 : acc });
-    if (mode === 'v' || mode === 'all') out.push({ pts: pick(cut, 3), color: mode === 'all' ? tr3 : acc });
+    if (mode === 'tot') out.push({ pts: pick(cut, 1), color: acc });
+    if (mode === 'h' || mode === 'hv') out.push({ pts: pick(cut, 2), color: acc });
+    if (mode === 'v' || mode === 'hv') out.push({ pts: pick(cut, 3), color: mode === 'hv' ? tr2 : acc });
     return out;
   };
   const ref = Math.max(r.gain, S.held ? S.held.gain : -999);
@@ -3076,9 +3076,9 @@ function drawPatterns() {
   $('#azTitle').textContent = 'Azimuth at ' + fmt(r.el, 1) + '° elevation · max ' + fmt(r.gain, 2) + ' dBi';
   $('#elTitle').textContent = 'Elevation toward ' + fmt(r.az, 1) + '° azimuth · F/B ' + fmt(r.fb, 1) + ' dB';
   let lg = '';
-  if (mode === 'all') lg += '<span><i style="border-color:var(--accent)"></i>Total</span><span><i style="border-color:var(--trace2)"></i>Horizontal</span><span><i style="border-color:var(--trace3)"></i>Vertical</span>';
+  if (mode === 'hv') lg += '<span><i style="border-color:var(--accent)"></i>Horizontal</span><span><i style="border-color:var(--trace2)"></i>Vertical</span><span>' + fmt(r.f, 3) + ' MHz</span>';
   else lg += '<span><i style="border-color:var(--accent)"></i>' + { tot: 'Total', h: 'Horizontal', v: 'Vertical' }[mode] + ' · ' + fmt(r.f, 3) + ' MHz</span>';
-  if (S.held) lg += '<span><i class="dash" style="border-color:var(--muted)"></i>Held: <span class="heldName"></span></span>';
+  if (S.held) lg += '<span><i class="dash" style="border-color:var(--muted)"></i>Held' + (mode === 'hv' ? ' (total)' : '') + ': <span class="heldName"></span></span>';
   $('#patLegend').innerHTML = lg;
   if (S.held) $('#patLegend .heldName').textContent = S.held.label;
   drawFF3D();
@@ -4228,7 +4228,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.21.0', SW_DATE = '2026-12-27';
+const SW_VERSION = '1.21.1', SW_DATE = '2026-12-30';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
