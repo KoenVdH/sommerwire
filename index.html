@@ -1247,7 +1247,7 @@ self.onmessage = (e) => {
   if (kind === 'opt') {
     try {
       const o = MM.makeOptimizer(model, e.data.vars, e.data.goals, e.data.freqs, e.data.maxEval);
-      const snap = () => ({ evals: o.evals, maxEval: e.data.maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, switched: o.switched || 0 });
+      const snap = () => ({ evals: o.evals, maxEval: e.data.maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, steps: o.steps, switched: o.switched || 0 });
       let t = 0;
       while (!o.step()) { const now = Date.now(); if (now - t > 300) { t = now; self.postMessage({ id, progress: snap() }); } }
       self.postMessage({ id, ok: true, data: snap() });
@@ -1343,7 +1343,7 @@ async function startWorker() {
     worker.onerror = () => { worker = null; };
   } catch (e) { worker = null; workerUrl = null; }
 }
-const snapOpt = (o, maxEval) => ({ evals: o.evals, maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, switched: o.switched || 0 });
+const snapOpt = (o, maxEval) => ({ evals: o.evals, maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, steps: o.steps, switched: o.switched || 0 });
 // main-thread fallback mirrors the worker
 const fallback = (() => { const self = { postMessage: () => {} }; let fn; try { fn = new Function('self', 'MM', WORKER_SRC + '; return { pack, effPt, feedPt, tunPt };')(self, MM); } catch (e) { fn = null; } return fn; })();
 function job(msg, onProgress, w) {
@@ -1733,7 +1733,7 @@ function loadModel(m, keepFreq, fromLink) {
   S.held = null; $('#dropHold').hidden = true;
   renderModelFields(); renderTables(); setSweepDefaults(); drawSweep();
   edReset();
-  S.opt.vars = []; S.opt.best = null; S.opt.start = null; S.opt.history = [];
+  S.opt.vars = []; S.opt.best = null; S.opt.start = null; S.opt.history = []; S.opt.steps = [];
   $('#oFreqs').value = S.calcFreq; renderVars(); renderOptTable(); drawOpt();
   $('#optApply').disabled = true; $('#optStatus').textContent = 'Set variables and goals, then press Start.';
   changed(true);
@@ -3821,7 +3821,7 @@ function drawOpt() {
 }
 function optStatus(t) { $('#optStatus').textContent = t; }
 function optProgress(p) {
-  S.opt.best = p.best; S.opt.start = p.start; S.opt.history = p.history;
+  S.opt.best = p.best; S.opt.start = p.start; S.opt.history = p.history; S.opt.steps = p.steps;
   optStatus((S.opt.running ? 'Running · ' : '') + 'step ' + p.evals + ' of ' + p.maxEval + ' · cost ' + fmt(p.start ? p.start.cost : NaN, 3) + ' → ' + fmt(p.best ? p.best.cost : NaN, 3));
   renderVars(); renderOptTable(); drawOpt();
 }
@@ -3865,7 +3865,7 @@ $('#optStart').onclick = async () => {
   const goals = readGoals();
   if (!(goals.swr.w || goals.jx.w || goals.gain.w || goals.fb.w || goals.el.w)) { optStatus('Give at least one goal a weight above 0.'); return; }
   const maxEval = Math.min(5000, Math.max(10, Math.round(+$('#oMax').value) || 300));
-  Object.assign(S.opt, { running: true, stopFlag: false, best: null, start: null, history: [], specs, baseKey: JSON.stringify(S.model),
+  Object.assign(S.opt, { running: true, stopFlag: false, best: null, start: null, history: [], steps: [], specs, baseKey: JSON.stringify(S.model),
     key: optKey(specs) });
   $('#optStart').disabled = true; $('#optStop').disabled = false; $('#optApply').disabled = true;
   renderVars(); optStatus('Starting…');

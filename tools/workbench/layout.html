@@ -144,6 +144,7 @@
           <p class="hint">Keys: <kbd>S</kbd> select, <kbd>D</kbd> draw, <kbd>R</kbd> rotate, <kbd>Esc</kbd> stop, <kbd>Del</kbd> delete, <kbd>⌘Z</kbd>/<kbd>Ctrl Z</kbd> undo.</p></div>
         <div class="pop" popover id="h-ff"><p class="hint">Drag to rotate, wheel or pinch to zoom. The distance from the centre is dB relative to the maximum, down to −40 dB, sampled every 5°. It follows the polarization chosen at Far field ("Horizontal + vertical" shows the total field).</p></div>
         <div class="pbody">
+          <div id="stepNote" hidden><span></span><button type="button" id="stepBack">Back to my model</button></div>
           <div class="view" id="modelView" data-panel="view">
             <div class="canvasbox view3d" id="viewBox"><canvas id="view3d"></canvas><div class="coord" id="edCoord" hidden></div></div>
             {{id:inspector}}
@@ -196,7 +197,8 @@
         <div class="view scroll" id="bandsView" hidden><div id="swBands" class="bandsum"></div><p class="none">Run a sweep over an amateur band to see its best SWR, gain and efficiency here.</p></div>
         <div class="view scroll" id="sourcesView" hidden><div class="two"><div id="srcRes"></div><div id="loadRes"></div></div><p class="none">One source without a balun and no loads: the readout above says it all.</p></div>
         <div class="view scroll" id="calcsView" hidden><div class="tscroll">{{id:resTbl}}</div></div>
-        <div class="view" id="optView" hidden><div class="optgrid"><div class="plot"><span>Cost of the best design so far (lower is better)</span><div class="canvasbox"><canvas id="chOpt"></canvas></div></div>
+        <div class="view" id="optView" hidden><div class="optgrid"><div class="plot"><div class="charthead" id="stepHead"><span title="Cost of the best design so far">Cost, lower is better</span><span class="sp"></span><span class="note" id="stepAt" role="status"></span><button type="button" id="stepPrev" title="Previous improvement" aria-label="Previous improvement" disabled>‹</button><button type="button" id="stepNext" title="Next improvement" aria-label="Next improvement" disabled>›</button><button type="button" class="qm" popovertarget="h-step">?</button></div><div class="canvasbox"><canvas id="chOpt"></canvas></div><input type="range" id="stepBar" min="1" max="1" value="1" aria-label="Step of the optimizer run to show" disabled></div>
+          <div class="pop" popover id="h-step"><p class="hint">Drag the slider, or drag in the graph, to go through the run. The 3D model, far field, readout, Smith chart ring and losses then show the best design up to that step, at the calculation frequency. ‹ and › jump to the previous and next improvement.</p><p class="hint">Your own model does not change until you press Apply. "Back to my model", or any edit, shows your model again.</p></div>
           <div class="plot scroll"><span>Start and best, per frequency</span><div class="tscroll">{{id:optTbl}}</div></div></div></div>
       </div>
       <div class="foot" data-for="sweepView bandsView"><span id="swStatus" role="status"></span><div class="legend"><span><i class="bandkey"></i>Amateur bands (<span id="swRegionLab">IARU Region 1</span>)</span><span id="swPlan"></span></div></div>

@@ -3148,7 +3148,7 @@
     const clamp = t => Math.min(1, Math.max(0, t));
     const toVals = x => x.map((t, i) => lo[i] + (hi[i] - lo[i]) * clamp(t));
     const x0 = vars.map((v, i) => clamp((varValue(model, v) - lo[i]) / ((hi[i] - lo[i]) || 1)));
-    const st = { evals: 0, best: null, start: null, history: [], done: false };
+    const st = { evals: 0, best: null, start: null, history: [], steps: [], done: false };
     function f(x) {
       st.evals++;
       const vals = toVals(x);
@@ -3165,7 +3165,7 @@
       if (st.start && !st.start.approx && r.approx) { pen += 1000; st.switched = (st.switched || 0) + 1; }
       const c = r.cost + pen;
       if (!st.start) st.start = { cost: c, vals, per: r.per, approx: !!r.approx };
-      if (!st.best || c < st.best.cost) st.best = { cost: c, vals, per: r.per, x: x.map(clamp) };
+      if (!st.best || c < st.best.cost) { st.best = { cost: c, vals, per: r.per, x: x.map(clamp) }; st.steps.push({ at: st.evals, cost: c, vals, per: r.per }); }
       st.history.push(st.best.cost);
       return c;
     }

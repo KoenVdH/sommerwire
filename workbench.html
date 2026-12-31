@@ -391,6 +391,11 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 .wb .seg button { border-radius: 0; } .wb .seg button:first-child { border-radius: 5px 0 0 5px; } .wb .seg button:last-child { border-radius: 0 5px 5px 0; }
 .wb .max { border: 0; background: none; padding: 2px 6px; font-size: 14px; color: var(--muted); order: 0; } .pane > header { position: relative; padding-right: 34px !important; } .pane > header > .max { position: absolute; right: 4px; top: 4px; }
 .max[aria-pressed="true"] { color: var(--accent) !important; }
+#stepBar { margin: 0 4px 0 36px; width: calc(100% - 40px); height: 18px; flex: none; accent-color: var(--trace2); } #chOpt { touch-action: none; } .steps #chOpt { cursor: ew-resize; } .charthead > .note { font-size: 12px; font-weight: 400; color: var(--muted); }
+#stepHead { flex-wrap: nowrap; align-items: center; } #stepHead > span:first-child { flex: 0 1 auto; min-width: 0; } #stepAt { white-space: nowrap; }
+#stepPrev, #stepNext { padding: 0 8px; min-height: 0; line-height: 18px; }
+#stepNote { position: absolute; z-index: 2; left: 8px; top: 8px; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 10px; font-size: 12.5px; background: var(--panel); border: 1px solid var(--trace2); border-radius: 6px; } #stepNote[hidden] { display: none; } #stepNote button { padding: 2px 8px; }
+.stepview #right .readout { outline: 2px solid var(--trace2); outline-offset: -1px; } .stepview #bandRow { opacity: 0.45; }
 .pbody { position: relative; min-height: 0; min-width: 0; }
 .view { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
 .view.scroll { overflow: auto; padding: 10px 12px; gap: 10px; } .view.scroll > * { flex: none; }
@@ -642,6 +647,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
           <p class="hint">Keys: <kbd>S</kbd> select, <kbd>D</kbd> draw, <kbd>R</kbd> rotate, <kbd>Esc</kbd> stop, <kbd>Del</kbd> delete, <kbd>⌘Z</kbd>/<kbd>Ctrl Z</kbd> undo.</p></div>
         <div class="pop" popover id="h-ff"><p class="hint">Drag to rotate, wheel or pinch to zoom. The distance from the centre is dB relative to the maximum, down to −40 dB, sampled every 5°. It follows the polarization chosen at Far field ("Horizontal + vertical" shows the total field).</p></div>
         <div class="pbody">
+          <div id="stepNote" hidden><span></span><button type="button" id="stepBack">Back to my model</button></div>
           <div class="view" id="modelView" data-panel="view">
             <div class="canvasbox view3d" id="viewBox"><canvas id="view3d"></canvas><div class="coord" id="edCoord" hidden></div></div>
             <aside class="inspector" id="inspector" aria-live="polite"></aside>
@@ -694,7 +700,8 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
         <div class="view scroll" id="bandsView" hidden><div id="swBands" class="bandsum"></div><p class="none">Run a sweep over an amateur band to see its best SWR, gain and efficiency here.</p></div>
         <div class="view scroll" id="sourcesView" hidden><div class="two"><div id="srcRes"></div><div id="loadRes"></div></div><p class="none">One source without a balun and no loads: the readout above says it all.</p></div>
         <div class="view scroll" id="calcsView" hidden><div class="tscroll"><table class="results" id="resTbl"><thead><tr><th>#</th><th>Antenna</th><th>MHz</th><th>R Ω</th><th>jX Ω</th><th>SWR</th><th>Gain dBi</th><th>Eff %</th><th>SWR radio</th><th>System %</th><th>F/B dB</th><th>Elev °</th><th>Ground</th><th>H m</th><th>Pol</th><th>RDF dB</th><th>Unknowns</th></tr></thead><tbody></tbody></table></div></div>
-        <div class="view" id="optView" hidden><div class="optgrid"><div class="plot"><span>Cost of the best design so far (lower is better)</span><div class="canvasbox"><canvas id="chOpt"></canvas></div></div>
+        <div class="view" id="optView" hidden><div class="optgrid"><div class="plot"><div class="charthead" id="stepHead"><span title="Cost of the best design so far">Cost, lower is better</span><span class="sp"></span><span class="note" id="stepAt" role="status"></span><button type="button" id="stepPrev" title="Previous improvement" aria-label="Previous improvement" disabled>‹</button><button type="button" id="stepNext" title="Next improvement" aria-label="Next improvement" disabled>›</button><button type="button" class="qm" popovertarget="h-step">?</button></div><div class="canvasbox"><canvas id="chOpt"></canvas></div><input type="range" id="stepBar" min="1" max="1" value="1" aria-label="Step of the optimizer run to show" disabled></div>
+          <div class="pop" popover id="h-step"><p class="hint">Drag the slider, or drag in the graph, to go through the run. The 3D model, far field, readout, Smith chart ring and losses then show the best design up to that step, at the calculation frequency. ‹ and › jump to the previous and next improvement.</p><p class="hint">Your own model does not change until you press Apply. "Back to my model", or any edit, shows your model again.</p></div>
           <div class="plot scroll"><span>Start and best, per frequency</span><div class="tscroll"><table class="results" id="optTbl"><thead><tr><th></th><th>MHz</th><th>R Ω</th><th>jX Ω</th><th>SWR</th><th>Gain dBi</th><th>F/B dB</th><th>Elev °</th></tr></thead><tbody></tbody></table></div></div></div></div>
       </div>
       <div class="foot" data-for="sweepView bandsView"><span id="swStatus" role="status"></span><div class="legend"><span><i class="bandkey"></i>Amateur bands (<span id="swRegionLab">IARU Region 1</span>)</span><span id="swPlan"></span></div></div>
@@ -3967,7 +3974,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
     const clamp = t => Math.min(1, Math.max(0, t));
     const toVals = x => x.map((t, i) => lo[i] + (hi[i] - lo[i]) * clamp(t));
     const x0 = vars.map((v, i) => clamp((varValue(model, v) - lo[i]) / ((hi[i] - lo[i]) || 1)));
-    const st = { evals: 0, best: null, start: null, history: [], done: false };
+    const st = { evals: 0, best: null, start: null, history: [], steps: [], done: false };
     function f(x) {
       st.evals++;
       const vals = toVals(x);
@@ -3984,7 +3991,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
       if (st.start && !st.start.approx && r.approx) { pen += 1000; st.switched = (st.switched || 0) + 1; }
       const c = r.cost + pen;
       if (!st.start) st.start = { cost: c, vals, per: r.per, approx: !!r.approx };
-      if (!st.best || c < st.best.cost) st.best = { cost: c, vals, per: r.per, x: x.map(clamp) };
+      if (!st.best || c < st.best.cost) { st.best = { cost: c, vals, per: r.per, x: x.map(clamp) }; st.steps.push({ at: st.evals, cost: c, vals, per: r.per }); }
       st.history.push(st.best.cost);
       return c;
     }
@@ -5285,7 +5292,7 @@ self.onmessage = (e) => {
   if (kind === 'opt') {
     try {
       const o = MM.makeOptimizer(model, e.data.vars, e.data.goals, e.data.freqs, e.data.maxEval);
-      const snap = () => ({ evals: o.evals, maxEval: e.data.maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, switched: o.switched || 0 });
+      const snap = () => ({ evals: o.evals, maxEval: e.data.maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, steps: o.steps, switched: o.switched || 0 });
       let t = 0;
       while (!o.step()) { const now = Date.now(); if (now - t > 300) { t = now; self.postMessage({ id, progress: snap() }); } }
       self.postMessage({ id, ok: true, data: snap() });
@@ -5381,7 +5388,7 @@ async function startWorker() {
     worker.onerror = () => { worker = null; };
   } catch (e) { worker = null; workerUrl = null; }
 }
-const snapOpt = (o, maxEval) => ({ evals: o.evals, maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, switched: o.switched || 0 });
+const snapOpt = (o, maxEval) => ({ evals: o.evals, maxEval, best: o.best && { cost: o.best.cost, vals: o.best.vals, per: o.best.per }, start: o.start, history: o.history, steps: o.steps, switched: o.switched || 0 });
 // main-thread fallback mirrors the worker
 const fallback = (() => { const self = { postMessage: () => {} }; let fn; try { fn = new Function('self', 'MM', WORKER_SRC + '; return { pack, effPt, feedPt, tunPt };')(self, MM); } catch (e) { fn = null; } return fn; })();
 function job(msg, onProgress, w) {
@@ -5489,7 +5496,7 @@ function patternFigures(r) {
       const before = JSON.stringify(takeoffWindow());
       TAKEOFF[k] = inp.value;
       try { localStorage.setItem('sw-takeoff', JSON.stringify(TAKEOFF)); } catch (e) { /* storage blocked */ }
-      if (k === 'at') { patternFigures(S.last); return; }
+      if (k === 'at') { renderReadout(); return; }
       if (JSON.stringify(takeoffWindow()) === before || !S.last) return;
       clearTimeout(tTimer); tTimer = setTimeout(() => calculate(), 600);
     });
@@ -5575,7 +5582,8 @@ function shownZ(r, tuner) {
   return { tr, R: tr ? tr.inR : fdl ? fdl.R : r.R, X: tr ? tr.inX : fdl ? fdl.X : r.X, swr: tr ? tr.swrIn : fdl ? fdl.swr : r.swr };
 }
 // early: the impedance part of a calculation still sampling its far field; the far-field fields wait for the rest
-function renderReadout(early) {
+function renderReadout(early) { return asShown(shown => renderReadout0(shown ? undefined : early)); }
+function renderReadout0(early) {
   const r = early || S.last;
   const set = (id, html, cls) => { const el = $(id); el.innerHTML = html; el.className = 'v' + (cls ? ' ' + cls : ''); };
   renderHeights(r);
@@ -5771,7 +5779,7 @@ function loadModel(m, keepFreq, fromLink) {
   S.held = null; $('#dropHold').hidden = true;
   renderModelFields(); renderTables(); setSweepDefaults(); drawSweep();
   edReset();
-  S.opt.vars = []; S.opt.best = null; S.opt.start = null; S.opt.history = [];
+  S.opt.vars = []; S.opt.best = null; S.opt.start = null; S.opt.history = []; S.opt.steps = []; stepsEnd();
   $('#oFreqs').value = S.calcFreq; $('#oFreqs').dispatchEvent(new Event('input')); renderVars(); renderOptTable(); drawOpt();
   $('#optApply').disabled = true; $('#optStatus').textContent = 'Set variables and goals, then press Start.';
   changed(true);
@@ -5795,7 +5803,7 @@ function changed(immediate, modelEdited = true) {
   if (!$('#segCheckOut').hidden && !$('#segCheck').disabled) $('#segCheckOut').hidden = true;
   if ($('#steerOut')) $('#steerOut').textContent = STEER_STALE;
   renderChainNotes();
-  if (modelEdited) { invalidateSweep(); staleBands(); }
+  if (modelEdited) { stepsEnd(); invalidateSweep(); staleBands(); } else stepsDraw();
   renderBands();
   S.dirty = true;
   validateCells();
@@ -6178,7 +6186,8 @@ function steerHtml(r) {
     (r.approx ? ' Approximate, like the gain: the currents come from the perfect mirror (see the warning above).' : '') +
     (r.zmat && r.zmat.zr ? ' It describes the voltages this calculation was made with; wanted currents below count once Use these voltages has calculated them.' : '') + '</p>';
 }
-function renderResults() {
+function renderResults() { return asShown(renderResults0); }
+function renderResults0() {
   $('#resTbl tbody').innerHTML = S.history.map((r, i) => '<tr class="' + (i === 0 ? 'latest' : '') + '"><td>' + (S.history.length - i) + '</td><td class="nm"></td><td>' + fmt(r.f, 3) + '</td><td>' + fmt(r.R, 2) + '</td><td>' + fmt(r.X, 2) + '</td><td>' + (r.swr < 100 ? fmt(r.swr, 2) : '> 99') +
     '</td><td>' + (r.approx ? '≈ ' : '') + fmt(r.gain, 2) + '</td><td>' + (r.eff ? (r.eff.approx ? '≈ ' : '') + effPct(r.eff.rad) : '–') + '</td><td>' + (r.feed ? (r.feed.swr < 100 ? fmt(r.feed.swr, 2) : '> 99') : '–') + '</td><td>' + ((r.feed || r.xfmr || r.tuner) && r.eff ? (r.eff.approx ? '≈ ' : '') + effPct(r.eff.rad * chainOf(r).k) : '–') + '</td><td>' + fmt(r.fb, 2) + '</td><td>' + fmt(r.el, 1) + '</td><td>' + GNAME[r.ground] + '</td><td>' + (r.ground ? fmt(r.height, 1) : '–') + '</td><td>' + polLabel(r) + '</td><td>' + (r.rdf != null ? fmt(r.rdf, 2) : '–') + '</td><td>' + r.N + '</td></tr>').join('');
   $$('#resTbl td.nm').forEach((td, i) => td.textContent = S.history[i].name || '');
@@ -6550,7 +6559,7 @@ function selectDown(sx, sy) {
   renderInspector(); drawView();
 }
 function dragMove(sx, sy) {
-  const d = ED.drag, pl = PLANES[ED.plane];
+  stepsEnd(); const d = ED.drag, pl = PLANES[ED.plane];
   const back = () => { S.model.wires = JSON.parse(d.snap).w; };
   if (d.kind === 'end') {
     let np; const e = hitEnd(sx, sy, p => same(p, d.orig));
@@ -6769,7 +6778,8 @@ function updateCoord() {
   }
   el.textContent = t; el.hidden = !t;
 }
-function drawView() {
+function drawView() { return asShown(drawView0); }
+function drawView0() {
   const cv = $('#view3d'); if (!cv || !cv.offsetParent || !S.model) return;
   const { c, w, h } = prep(cv);
   const cam = camera(w, h); ED.cam = cam; const P = cam.P;
@@ -7099,7 +7109,8 @@ function drawPolar(cv, series, half, ref) {
     c.stroke(); c.setLineDash([]);
   }
 }
-function drawPatterns() {
+function drawPatterns() { return asShown(drawPatterns0); }
+function drawPatterns0() {
   drawFF3D(); const az = $('#azPlot'); if (!az.offsetParent) return;
   const r = S.last;
   if (!r) { prep(az); prep($('#elPlot')); return; }
@@ -7129,7 +7140,8 @@ function drawPatterns() {
 $('#polSel').onchange = drawPatterns;
 
 /* mini far-field plots beside the 3D editor */
-function drawEdPolar() {
+function drawEdPolar() { return asShown(drawEdPolar0); }
+function drawEdPolar0() {
   const az = $('#edAz'); if (!az || !az.offsetParent) return;
   const r = S.last;
   if (!r) { prep(az); prep($('#edEl')); $('#edPolTxt').textContent = ''; return; }
@@ -7142,7 +7154,8 @@ $('#edLobe').onchange = () => drawView();
 
 /* ---------------- 3D far field ---------------- */
 const FV = { yaw: -0.6, pitch: 0.45, zoom: 1 };
-function drawFF3D() {
+function drawFF3D() { return asShown(drawFF3D0); }
+function drawFF3D0() {
   const cv = $('#ff3d'); if (!cv || !cv.offsetParent) return;
   const { c, w, h } = prep(cv);
   const r = S.last, muted = css('--muted'), ink = css('--ink'), grid = css('--grid'), panel = css('--panel');
@@ -7353,7 +7366,8 @@ function drawSweep() {
 /* ---------------- Smith chart ---------------- */
 let smithHover = -1, smithPts = [];
 const gammaOf = (R, X, z0) => { const zr = R / z0, zi = X / z0, den = (zr + 1) * (zr + 1) + zi * zi; return [(zr * zr + zi * zi - 1) / den, 2 * zi / den]; };
-function drawSmith() {
+function drawSmith() { return asShown(drawSmith0); }
+function drawSmith0() {
   const cv = $('#chSmith'); if (!cv || !cv.offsetParent || !S.model) return;
   const { c, w, h } = prep(cv);
   const muted = css('--muted'), grid = css('--grid'), line = css('--line'), acc = css('--accent'), tr2 = css('--trace2'), tr3 = css('--trace3'), ink = css('--ink');
@@ -7914,9 +7928,93 @@ $('#optBands').onchange = e => {
   $('#optBands input[value="' + v + '"]').focus();
 };
 $('#oFreqs').addEventListener('input', showOptBands); $('#swRegion').addEventListener('change', showOptBands);
-$('#optStart').addEventListener('click', showOptBands); showOptBands();
+showOptBands();
 $('#varClear').onclick = () => { S.opt.vars = []; renderVars(); showPicks(); };
 $('#optStart').addEventListener('click', () => { if (!WB.opt) { WB.opt = true; showOpt(); saveWB(); } if (S.opt.vars.length) showView('dock', 'optView'); });
+
+/* steps of a run: the results panes show the best design up to a step of the optimizer's run, while S.model stays as it is.
+   S.run = { num: numeric model at the start, own: S.model then, specs, got: results by step, w: worker };
+   S.view = { at: step chosen, null while following the newest; shown: { step, model, r } in the panes now } */
+function asShown(draw) {
+  const p = S.view && S.view.shown; if (!p || S.view.on) return draw(!!p);
+  const was = [S.model, S.last, S.dirty], sel = ED.sel; S.view.on = true;
+  S.model = p.model; S.last = p.r; S.dirty = false; if (sel && !p.model.wires[sel.wire]) ED.sel = null;
+  try { return draw(true); } finally { [S.model, S.last, S.dirty] = was; ED.sel = sel; if (S.view) S.view.on = false; }
+}
+const stepFor = at => { const l = S.opt.steps || []; return at == null ? l.at(-1) : l.filter(s => s.at <= at).at(-1) || l[0]; };
+function stepNow() { return S.view ? stepFor(S.view.at) || null : null; }
+// a run only fits the model it started from while that has the same rows
+const stepsFit = () => !!S.run && ['wires', 'loads', 'params'].every(k => S.run.own[k].length === S.model[k].length);
+const stepKey = s => s.at + '@' + S.calcFreq + JSON.stringify(takeoffWindow());
+function stepsPaint() { renderReadout(); renderResults(); renderOptTable(); renderVars(); redraw(); }
+function stepsUi() {
+  const l = S.opt.steps || [], n = (S.opt.history || []).length, fit = l.length > 0 && stepsFit(), s = stepNow(), bar = $('#stepBar'), v = S.view, sh = v && v.shown;
+  document.body.classList.toggle('stepview', !!sh); document.body.classList.toggle('steps', fit);
+  bar.disabled = !fit; bar.max = Math.max(1, n); if (!v || v.at == null) bar.value = v || !fit ? bar.max : bar.value; else bar.value = v.at;
+  const at = +bar.value;
+  $('#stepPrev').disabled = !fit || !l.some(x => x.at < (s ? s.at : at)); $('#stepNext').disabled = !fit || !l.some(x => x.at > at);
+  $('#stepAt').textContent = !l.length ? '' : !fit ? 'the model has other wires, loads or parameters now' : s ? 'step ' + (v.at == null ? n : v.at) + ' of ' + n + (sh && sh.key === stepKey(s) ? '' : v.err ? ': ' + v.err : ' · calculating…') : 'slide to see the run';
+  $('#stepNote').hidden = !sh;
+  if (sh) $('#stepNote span').textContent = (sh.step === l.at(-1) || sh.step.at === l.at(-1).at ? 'Best design' + (S.opt.running ? ' so far' : '') : 'Design') + ' of the optimizer, step ' + sh.step.at + '. Not applied.';
+  $('#varTbl').tHead.rows[0].cells[7].textContent = s && s.at !== l.at(-1).at ? 'Step ' + s.at : 'Best';
+  $('#optApply').textContent = s && s.at !== l.at(-1).at ? 'Apply step ' + s.at : 'Apply best to model';
+  if (!S.opt.running && l.length && !fit) $('#optApply').disabled = true; else if (s && !S.opt.running) $('#optApply').disabled = false;
+}
+function stepsDraw() {
+  const s = stepNow(); if (!s) { stepsUi(); return; }
+  const v = S.view, key = stepKey(s), r = S.run.got.get(key); v.err = r && r.err;
+  if (r && !r.err && !(v.shown && v.shown.key === key)) {
+    const m = JSON.parse(JSON.stringify(S.run.own)), nm = MM.applyVars(S.run.num, S.run.specs, s.vals);
+    m.wires.forEach((w, i) => ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'].forEach(c => { w[c] = nm.wires[i][c]; }));
+    v.shown = { key, step: s, model: m, r }; stepsPaint();
+  } else if (v.drawn !== s) { renderOptTable(); renderVars(); redraw(); }
+  v.drawn = s; stepsUi(); if (!r) stepsCalc();
+}
+// one design at a time in a worker of its own: the one asked for first, then the others of a finished run, so that the slider
+// has them at hand
+async function stepsCalc() {
+  const run = S.run; if (!run || run.busy) return;
+  const s = stepNow(), miss = x => x && !run.got.has(stepKey(x));
+  const next = miss(s) ? s : S.view && !S.opt.running && run.ms < 800 ? S.opt.steps.find(miss) : null;
+  if (!next) return;
+  run.busy = true; const key = stepKey(next), t = performance.now(), win = takeoffWindow(); let r;
+  try {
+    if (!run.w && workerUrl) run.w = makeWorker();
+    r = await job({ kind: 'calc', model: MM.applyVars(run.num, run.specs, next.vals), f: S.calcFreq, wins: win ? [win] : [] }, undefined, run.w);
+    r.name = run.own.name; r.ms = performance.now() - t; r.win = win; run.ms = r.ms;
+  } catch (e) { r = { err: e.message }; }
+  run.busy = false; run.got.set(key, r);
+  if (S.run !== run) { if (run.w) run.w.terminate(); return; }
+  if (S.view) stepsDraw(); stepsCalc();
+}
+function stepsTo(at) {
+  if (!stepsFit() || !(S.opt.steps || []).length) return;
+  const n = S.opt.history.length; at = Math.max(1, Math.min(n, Math.round(at)));
+  if (!S.view) S.view = {};
+  S.view.at = at >= n ? null : at; stepsDraw(); redraw();
+}
+function stepsEnd() { const had = S.view && S.view.shown; if (S.run) S.run.off = true; S.view = null; stepsUi(); if (had) stepsPaint(); }
+// news of the run: follow it, unless the slider was set to a step or the model was shown again
+function stepsNew() { if (!S.view && S.run && !S.run.off && stepsFit()) S.view = { at: null }; if (S.view) stepsDraw(); else stepsUi(); }
+function stepsDone() { if (S.view) stepsDraw(); else stepsUi(); stepsCalc(); }
+function stepsMark(cv, n) {
+  if (n < 1 || !S.view) return;
+  const c = cv.getContext('2d'), w = cv.clientWidth, h = cv.clientHeight, x = 44 + ((S.view.at == null ? n : S.view.at) - 1) / (n - 1 || 1) * (w - 56);
+  c.save(); c.strokeStyle = css('--trace2'); c.lineWidth = 2; c.beginPath(); c.moveTo(x, 10); c.lineTo(x, h - 24); c.stroke(); c.restore();
+}
+function stepsStart(num) {
+  const old = S.run; stepsEnd(); if (old && old.w && !old.busy) old.w.terminate();
+  S.run = { num, own: JSON.parse(JSON.stringify(S.model)), specs: S.opt.specs, got: new Map(), ms: 0 }; stepsUi(); showOptBands();
+}
+$('#stepBar').oninput = e => stepsTo(+e.target.value);
+$('#stepBack').onclick = stepsEnd;
+$('#stepPrev').onclick = () => { const c = stepNow(), at = c ? c.at : +$('#stepBar').value, p = S.opt.steps.filter(x => x.at < at).at(-1); if (p) stepsTo(p.at); };
+$('#stepNext').onclick = () => { const p = S.opt.steps.find(x => x.at > +$('#stepBar').value); if (p) stepsTo(p.at); };
+{
+  const cv = $('#chOpt'), go = e => { const r = cv.getBoundingClientRect(), n = (S.opt.history || []).length; stepsTo(1 + (e.clientX - r.left - 44) / (r.width - 56) * (n - 1)); };
+  cv.addEventListener('pointerdown', e => { if (e.button) return; cv.setPointerCapture(e.pointerId); go(e); });
+  cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId)) go(e); });
+}
 
 /* sweep: which charts are shown */
 $$('[data-chart]').forEach(c => {
@@ -8001,7 +8099,7 @@ function newVar(type, idx) { const v = { type, idx, detail: VDETAIL[type][0][0],
 const optKey = specs => JSON.stringify(specs.map(s => [s.type, s.idx, s.axis, s.end, s.field]));
 function bestFor(i) {
   const b = S.opt.best; if (!b || S.opt.key !== optKey(S.opt.vars.map(varSpec))) return null;
-  return b.vals[i];
+  return (stepNow() || b).vals[i];
 }
 // wire variables are lengths or positions in metres, shown in the display unit; load values keep their own units
 const vOut = (v, x) => (!isLenVar(v) || x === '' || !Number.isFinite(+x) ? x : +U.out(+x).toFixed(4));
@@ -8053,21 +8151,22 @@ function readGoals() {
     fb: { w: n('#gFbW', 0), cap: n('#gFbT', 30) }, el: { w: n('#gElW', 0), target: n('#gElT', 15) } };
 }
 function renderOptTable() {
-  const st = S.opt.start, b = S.opt.best;
+  const st = S.opt.start, sn = stepNow(), b = sn || S.opt.best;
   if (!st || !b) { $('#optTbl tbody').innerHTML = '<tr><td colspan="8" style="color:var(--muted)">No run yet.</td></tr>'; return; }
   const row = (lab, r) => '<tr><td>' + lab + '</td><td>' + fmt(r.f, 3) + '</td><td>' + fmt(r.R, 1) + '</td><td>' + fmt(r.X, 1) + '</td><td>' + (r.swr < 100 ? fmt(r.swr, 2) : '> 99') + '</td><td>' + (r.approx && Number.isFinite(r.gain) ? '≈ ' : '') + fmt(r.gain, 2) + '</td><td>' + fmt(r.fb, 1) + '</td><td>' + fmt(r.el, 1) + '</td></tr>';
-  $('#optTbl tbody').innerHTML = st.per.map(r => row('Start', r)).join('') + b.per.map((r, i) => row('Best', r).replace('<tr>', '<tr class="latest">')).join('');
+  $('#optTbl tbody').innerHTML = st.per.map(r => row('Start', r)).join('') + b.per.map((r, i) => row(sn && sn.at !== S.opt.steps.at(-1).at ? 'Step ' + sn.at : 'Best', r).replace('<tr>', '<tr class="latest">')).join('');
 }
 function drawOpt() {
   const cv = $('#chOpt'); if (!cv.offsetParent) return;
   const h = S.opt.history || [];
   lineChart(cv, h.map((_, i) => i + 1), [{ ys: h, color: css('--accent') }], {});
+  stepsMark(cv, h.length);
 }
 function optStatus(t) { $('#optStatus').textContent = t; }
 function optProgress(p) {
-  S.opt.best = p.best; S.opt.start = p.start; S.opt.history = p.history;
+  S.opt.best = p.best; S.opt.start = p.start; S.opt.history = p.history; S.opt.steps = p.steps;
   optStatus((S.opt.running ? 'Running · ' : '') + 'step ' + p.evals + ' of ' + p.maxEval + ' · cost ' + fmt(p.start ? p.start.cost : NaN, 3) + ' → ' + fmt(p.best ? p.best.cost : NaN, 3));
-  renderVars(); renderOptTable(); drawOpt();
+  stepsNew(); renderVars(); renderOptTable(); drawOpt();
 }
 // what a parameter reaches: itself and the parameters after it that use it, and whether wire, source, load or line cells (which
 // the optimizer rebuilds) or house sizes (which it does not) use any of them
@@ -8109,10 +8208,10 @@ $('#optStart').onclick = async () => {
   const goals = readGoals();
   if (!(goals.swr.w || goals.jx.w || goals.gain.w || goals.fb.w || goals.el.w)) { optStatus('Give at least one goal a weight above 0.'); return; }
   const maxEval = Math.min(5000, Math.max(10, Math.round(+$('#oMax').value) || 300));
-  Object.assign(S.opt, { running: true, stopFlag: false, best: null, start: null, history: [], specs, baseKey: JSON.stringify(S.model),
+  Object.assign(S.opt, { running: true, stopFlag: false, best: null, start: null, history: [], steps: [], specs, baseKey: JSON.stringify(S.model),
     key: optKey(specs) });
   $('#optStart').disabled = true; $('#optStop').disabled = false; $('#optApply').disabled = true;
-  renderVars(); optStatus('Starting…');
+  stepsStart(model); renderVars(); optStatus('Starting…');
   S.opt.worker = workerUrl ? makeWorker() : null;
   try {
     const res = await job({ kind: 'opt', model, vars: specs, goals, freqs, maxEval }, optProgress, S.opt.worker);
@@ -8126,7 +8225,7 @@ $('#optStart').onclick = async () => {
     else optStatus('Optimizer error: ' + e.message);
   }
   if (S.opt.worker) { S.opt.worker.terminate(); S.opt.worker = null; }
-  $('#optStart').disabled = false; $('#optStop').disabled = true; $('#optApply').disabled = !S.opt.best;
+  $('#optStart').disabled = false; $('#optStop').disabled = true; $('#optApply').disabled = !S.opt.best; stepsDone();
   renderVars();
 };
 $('#optStop').onclick = () => {
@@ -8137,7 +8236,7 @@ $('#optStop').onclick = () => {
   }
 };
 $('#optApply').onclick = () => {
-  const b = S.opt.best; if (!b) return;
+  const b = stepNow() || S.opt.best; if (!b) return;
   let base; try { base = numericModel(); } catch (e) { optStatus(e.message); return; }
   const moved = JSON.stringify(S.model) !== S.opt.baseKey;
   const pIdx = S.opt.specs.map((sp, i) => i).filter(i => S.opt.specs[i].type === 'param');

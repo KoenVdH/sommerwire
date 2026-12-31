@@ -75,6 +75,21 @@ function build() {
   swap("cb.checked = saved === null ? !reduce : saved === '1';", "cb.checked = saved === '1' && !reduce;");
   // a new model sets the optimizer's frequency: its band boxes follow
   swap("$('#oFreqs').value = S.calcFreq; renderVars();", "$('#oFreqs').value = S.calcFreq; $('#oFreqs').dispatchEvent(new Event('input')); renderVars();");
+  // the results panes can show a design of the optimizer's run in place of the model (see "steps of a run" in workbench.js)
+  ['drawView', 'drawPatterns', 'drawEdPolar', 'drawFF3D', 'drawSmith', 'renderResults'].forEach(f => swap('function ' + f + '() {', 'function ' + f + '() { return asShown(' + f + '0); }\nfunction ' + f + '0() {'));
+  swap('function renderReadout(early) {', 'function renderReadout(early) { return asShown(shown => renderReadout0(shown ? undefined : early)); }\nfunction renderReadout0(early) {');
+  swap("if (k === 'at') { patternFigures(S.last); return; }", "if (k === 'at') { renderReadout(); return; }");
+  swap("  if (modelEdited) { invalidateSweep(); staleBands(); }", "  if (modelEdited) { stepsEnd(); invalidateSweep(); staleBands(); } else stepsDraw();");
+  swap("  const d = ED.drag, pl = PLANES[ED.plane];", "  stepsEnd(); const d = ED.drag, pl = PLANES[ED.plane];");
+  swap("S.opt.history = []; S.opt.steps = [];\n", "S.opt.history = []; S.opt.steps = []; stepsEnd();\n");
+  swap("  renderVars(); optStatus('Starting…');", "  stepsStart(model); renderVars(); optStatus('Starting…');");
+  swap("  return b.vals[i];", "  return (stepNow() || b).vals[i];");
+  swap("  const st = S.opt.start, b = S.opt.best;\n", "  const st = S.opt.start, sn = stepNow(), b = sn || S.opt.best;\n");
+  swap("row('Best', r)", "row(sn && sn.at !== S.opt.steps.at(-1).at ? 'Step ' + sn.at : 'Best', r)");
+  swap("color: css('--accent') }], {});\n}\nfunction optStatus", "color: css('--accent') }], {});\n  stepsMark(cv, h.length);\n}\nfunction optStatus");
+  swap("  renderVars(); renderOptTable(); drawOpt();\n}", "  stepsNew(); renderVars(); renderOptTable(); drawOpt();\n}");
+  swap("  const b = S.opt.best; if (!b) return;", "  const b = stepNow() || S.opt.best; if (!b) return;");
+  swap("$('#optApply').disabled = !S.opt.best;", "$('#optApply').disabled = !S.opt.best; stepsDone();");
   app = app.split("'sw-spin'").join("'sw-wb-spin'");
 
   const src = f => { const t = read(f); if (/<\/script/i.test(t)) fail(f + ' contains </script'); return t.trimEnd(); };
