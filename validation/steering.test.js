@@ -111,13 +111,13 @@ test('several sources only; the line keeps to the voltages calculated and says w
   // an edit marks the line at once, before any new calculation; the edits section stands on its own, as the sweep
   // tests evaluate it, with any element there or not
   const nodes = { '#steerOut': { textContent: 'figures' } }, $ = id => nodes[id] ||= { contains: () => false };
-  const ctx = { $, S: {}, document: {}, invalidateSweep() {}, validateCells() {}, setStatus() {}, drawView() {}, renderVars() {} };
+  const ctx = { $, S: {}, document: {}, invalidateSweep() {}, validateCells() {}, setStatus() {}, drawView() {}, staleBands() {}, renderBands() {}, renderVars() {} };
   vm.runInNewContext(section('let calcTimer', "document.addEventListener('input'") + '\nchanged();', ctx);
   assert.equal(nodes['#steerOut'].textContent, R.STEER_STALE); assert.equal(ctx.S.dirty, true);
   // so does dragging a wire end in the 3D editor, where live calculations leave the results below untouched
   nodes['#steerOut'].textContent = 'figures';
   const drag = { $: id => nodes[id], S: { model: {} }, STEER_STALE: R.STEER_STALE, PLANES: { xy: { k: 'z' } }, ED: { plane: 'xy', drag: { kind: 'end', orig: [0, 0, 0], group: [[0, 1]], snap: '{"w":[{}]}' } },
-    hitEnd: () => ({ p: [1, 0, 0] }), same: () => true, setEnd() {}, drawView() {} };
+    hitEnd: () => ({ p: [1, 0, 0] }), same: () => true, setEnd() {}, drawView() {}, staleBands() {} };
   vm.runInNewContext(section('function dragMove(', 'function dragEnd(') + '\ndragMove(0, 0);', drag);
   assert.equal(nodes['#steerOut'].textContent, R.STEER_STALE); assert.equal(drag.S.dirty, true);
   // Calculate itself sends nothing new: the worker has no part in the line

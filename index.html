@@ -93,6 +93,27 @@ label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .pill { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em; border: 1px solid currentColor; }
 .pill.ok { color: var(--good); } .pill.stale { color: var(--warn); } .pill.err { color: var(--bad); } .pill.busy { color: var(--accent); }
 
+/* the antenna's bands: one button per band with its result; it stays in view on the Geometry tab and in the 3D editor */
+.bandstrip { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; gap: 2px 12px; background: var(--bg); min-width: 0; }
+.bandstrip > .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.bandstrip > select { width: 8.5em; padding: 4px 6px; }
+.bandrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(244px, 1fr)); gap: 6px; min-width: 0; grid-column: 2; grid-row: 1 / span 2; }
+.bandchip { position: relative; display: flex; flex: none; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.bandchip:has(> [aria-pressed="true"]) { border-color: var(--accent); background: var(--sel); }
+.bandchip button { border: 0; border-radius: 0; background: none; }
+.bandchip button:focus-visible { outline-offset: -2px; }
+.bandchip .bandpick { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 4px 9px; text-align: left; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bandpick > * { overflow: hidden; text-overflow: ellipsis; } .bandpick > span { padding-right: 20px; }
+.bandpick b { font-weight: 600; font-size: 13px; }
+.bandpick small { color: var(--muted); font-size: 12px; }
+.bandpick .good { color: var(--good); } .bandpick .warn { color: var(--warn); } .bandpick .bad { color: var(--bad); }
+.bandchip .bandx { position: absolute; top: 0; right: 0; color: var(--muted); padding: 2px 8px; }
+.bandchip .bandx:hover { color: var(--bad); }
+.bandstrip.stale .res { opacity: 0.5; }
+.bandstrip.pin { position: sticky; top: 0; z-index: 5; padding: 6px 0; margin: -6px 0; box-shadow: 0 1px 0 var(--line); }
+@media (max-width: 720px) { .bandstrip { align-items: center; } .bandstrip > select { justify-self: end; grid-row: 1; grid-column: 2; }
+  .bandrow { display: flex; grid-column: 1 / -1; grid-row: 2; overflow-x: auto; overscroll-behavior-x: contain; } .bandrow:empty { display: none; } }
+
 /* tabs */
 nav.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; color: var(--muted); font-weight: 500; white-space: nowrap; }
@@ -283,6 +304,10 @@ footer a { color: var(--accent); }
   </section>
   <div class="status" id="status"></div>
   <p class="hint shared-note" id="sharedNote" hidden></p>
+  <section class="bandstrip" id="bandStrip" aria-label="Bands of this antenna">
+    <span class="k">Bands</span><div class="bandrow" id="bandRow"></div>
+    <select id="bandAdd" aria-label="Add a band" title="Adds a button for a band; the list is saved with the antenna"></select>
+  </section>
 
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" data-tab="geometry" aria-selected="true">Geometry</button>
@@ -815,7 +840,7 @@ const EXAMPLES = [
       { x1: '0', y1: '3.5', z1: '0', x2: '0', y2: '7', z2: '0', r: '1', seg: '-1' }],
     sources: [{ pos: 'w2c', phase: 0, mag: 1 }], loads: [{ pos: 'w2b', type: 0, L: 12, C: 0, Q: 200, R: 0, X: 0 }, { pos: 'w2e', type: 0, L: 12, C: 0, Q: 200, R: 0, X: 0 }],
     ground: { type: 2, height: 10, eps: 13, sigma: 0.005 }, material: 1, z0: 50, comment: '14 m dipole with two 12 µH coils (Q 200) half way out.' },
-  { name: 'Trap dipole, 80 + 40 m (W3DZZ type)', freq: 3.7, wires: [
+  { name: 'Trap dipole, 80 + 40 m (W3DZZ type)', freq: 3.7, bands: [3.7, 7.1], wires: [
       { x1: '0', y1: '-17.23', z1: '10', x2: '0', y2: '-10.33', z2: '10', r: '1', seg: '-1' },
       { x1: '0', y1: '-10.33', z1: '10', x2: '0', y2: '-0.1', z2: '10', r: '1', seg: '-1' },
       { x1: '0', y1: '-0.1', z1: '10', x2: '0', y2: '0.1', z2: '10', r: '1', seg: '-1' },
@@ -824,7 +849,7 @@ const EXAMPLES = [
     sources: [{ pos: 'w3c', phase: 0, mag: 1 }], loads: [{ pos: 'w2b', type: 2, L: 8.2, C: 60, Q: 100, R: 0, X: 0 }, { pos: 'w4e', type: 2, L: 8.2, C: 60, Q: 100, R: 0, X: 0 }],
     ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: '34.5 m dipole at 10 m with a parallel trap (8.2 µH, Q 100, across 60 pF, resonant at 7.17 MHz) 10.33 m each side of the feed, then 6.9 m of wire beyond each trap. On 40 m the traps block the outer wires; on 80 m they act as loading coils, so the antenna is about 7 m shorter than a plain 80 m dipole. Resonant at 3.70 MHz (about 51 ohm) and 7.10 MHz (about 96 ohm, SWR 1.9 on 50 ohm coax).' },
-  { name: 'Fan dipole, 80 + 40 + 20 m', freq: 3.65, wires: [
+  { name: 'Fan dipole, 80 + 40 + 20 m', freq: 3.65, bands: [3.65, 7.12, 14.175], wires: [
       { x1: '0', y1: '-0.1', z1: '10', x2: '0', y2: '0.1', z2: '10', r: '1', seg: '-1' },
       { x1: '0', y1: '-0.1', z1: '10', x2: '0', y2: '-19.7', z2: '10', r: '1', seg: '-1' },
       { x1: '0', y1: '0.1', z1: '10', x2: '0', y2: '19.7', z2: '10', r: '1', seg: '-1' },
@@ -834,18 +859,18 @@ const EXAMPLES = [
       { x1: '0', y1: '0.1', z1: '10', x2: '0', y2: '4.4206', z2: '7', r: '1', seg: '-1' }],
     sources: [{ pos: 'w1c', phase: 0, mag: 1 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: 'Three dipoles on one 50 ohm feed point at 10 m. Arms (from the feed): 80 m 19.6 m, horizontal; 40 m 10.56 m, ends 1.5 m lower; 20 m 5.26 m, ends 3 m lower. The wires couple: the 40 m arms are about 5% longer than in a single dipole. Resonant at 3.65, 7.12 and 14.18 MHz, SWR below 1.4 on all three.' },
-  { name: "Off-centre-fed dipole (OCF, FD4 type), 80–10 m", freq: 7.1, wires: [
+  { name: "Off-centre-fed dipole (OCF, FD4 type), 80–10 m", freq: 7.1, bands: [3.65, 7.1, 14.175, 18.12, 24.94, 28.5], wires: [
       { x1: '-13.9', y1: '0', z1: '10', x2: '-0.1', y2: '0', z2: '10', r: '1', seg: '-1' },
       { x1: '-0.1', y1: '0', z1: '10', x2: '0.1', y2: '0', z2: '10', r: '1', seg: '-1' },
       { x1: '0.1', y1: '0', z1: '10', x2: '27.8', y2: '0', z2: '10', r: '1', seg: '-1' }],
     sources: [{ pos: 'w2c', phase: 0, mag: 1, ratio: 4 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: "41.7 m flat top at 10 m, fed one third from the end (13.9 m / 27.8 m). Fed through an ideal 4:1 balun (Balun 4 on the source), so the impedance and SWR shown are those the 50 ohm coax sees; the Calculate tab also gives the impedance at the antenna. Resonant near 80, 40, 20, 17, 12 and 10 m." },
-  { name: "G5RV, 2 × 15.55 m with 450 Ω ladder line", freq: 14.175, wires: [
+  { name: "G5RV, 2 × 15.55 m with 450 Ω ladder line", freq: 14.175, bands: [3.65, 7.1, 14.175, 21.225, 28.5], wires: [
       { x1: '0', y1: '-15.55', z1: '10', x2: '0', y2: '15.55', z2: '10', r: '1', seg: '-1' },
       { x1: '0', y1: '-0.05', z1: '1', x2: '0', y2: '0.05', z2: '1', r: '1', seg: '1' }],
     sources: [{ pos: 'w2c', phase: 0, mag: 1 }], loads: [], tls: [{ p1: 'w1c', p2: 'w2c', z0: 450, vf: 0.91, len: '9.8', rev: false }], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: "Classic G5RV flat top at 10 m. The 450 ohm ladder line (VF 0.91, 9.8 m) is an ideal transmission line from the dipole centre to a 10 cm bridge where the 50 ohm coax would connect. Good match on 20 m; the other bands need a tuner." },
-  { name: "ZS6BKW, 2 × 14.1 m with 450 Ω ladder line", freq: 14.175, wires: [
+  { name: "ZS6BKW, 2 × 14.1 m with 450 Ω ladder line", freq: 14.175, bands: [7.1, 14.175, 18.12, 24.94, 28.5], wires: [
       { x1: '0', y1: '-14.1', z1: '10', x2: '0', y2: '14.1', z2: '10', r: '1', seg: '-1' },
       { x1: '0', y1: '-0.05', z1: '1', x2: '0', y2: '0.05', z2: '1', r: '1', seg: '1' }],
     sources: [{ pos: 'w2c', phase: 0, mag: 1 }], loads: [],
@@ -888,7 +913,7 @@ const EXAMPLES = [
       { x1: '2.6', y1: '-2.78', z1: '14.78', x2: '2.6', y2: '-2.78', z2: '9.22', r: '1', seg: '-1' }],
     sources: [{ pos: 'w1c', phase: 0, mag: 1 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 75,
     comment: "Square loops centred 12 m high: driver 5.30 m sides, reflector 5.56 m sides, 2.6 m apart, fed at the bottom centre (horizontal polarization). About 84 ohm, so the SWR reference is 75 ohm coax. Beams toward -X." },
-  { name: 'Spiderbeam-style tri-band wire Yagi, 20/15/10 m', freq: 14.175, wires: [
+  { name: 'Spiderbeam-style tri-band wire Yagi, 20/15/10 m', freq: 14.175, bands: [14.175, 21.225, 28.4], wires: [
       { x1: '-2.7', y1: '-5.341', z1: '12', x2: '-2.7', y2: '5.341', z2: '12', r: '1', seg: '-1' },
       { x1: '0', y1: '-5.172', z1: '12', x2: '0', y2: '5.172', z2: '12', r: '1', seg: '-1' },
       { x1: '2.7', y1: '-4.816', z1: '12', x2: '2.7', y2: '4.816', z2: '12', r: '1', seg: '-1' },
@@ -903,7 +928,7 @@ const EXAMPLES = [
     tls: [{ p1: 'w2c', p2: 'w5c', z0: 200, vf: 1, len: '', rev: false }, { p1: 'w5c', p2: 'w8c', z0: 200, vf: 1, len: '', rev: false }],
     ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: "Interlaced wire Yagi in the spiderbeam style (Sommerwire's own dimensions, not the published Spiderbeam ones), 2 mm copper wire at 12 m, boom along X, beams toward +X. w1-w3: 20 m reflector, driver, director; w4-w6: 15 m; w7-w10: 10 m reflector, driver, two directors. The three drivers are joined by short 200 ohm open-wire lines to one 50 ohm feed point on the 20 m driver. Element lengths optimised for all three bands at once: SWR below 1.5 on 14.0-14.35, 21.0-21.45 and 28.0-28.8 MHz; about 6.9 / 6.4 / 6.2 dBi in free space; F/B 16-18 dB on 20 m, 15-33 dB on 15 m, only 11-15 dB on 10 m." },
-  { name: 'Log-periodic dipole array (LPDA), 14–30 MHz', freq: 21.2, wires: [
+  { name: 'Log-periodic dipole array (LPDA), 14–30 MHz', freq: 21.2, bands: [14.175, 18.12, 21.2, 24.94, 28.5], wires: [
       { x1: '0', y1: '-5.5', z1: '15', x2: '0', y2: '5.5', z2: '15', r: '8', seg: '-1' },
       { x1: '1.32', y1: '-4.95', z1: '15', x2: '1.32', y2: '4.95', z2: '15', r: '8', seg: '-1' },
       { x1: '2.508', y1: '-4.455', z1: '15', x2: '2.508', y2: '4.455', z2: '15', r: '8', seg: '-1' },
@@ -964,7 +989,7 @@ const EXAMPLES = [
     sources: [{ pos: 'w17c', phase: 0, mag: 1 }], loads: [{ pos: 'w16c', type: 0, L: 0, C: 41.74, Q: 0, R: 0, X: 0 }],
     ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: "Small transmitting loop: 16-sided, 1.1 m across, 22 mm copper tube, standing vertically with its centre 2.5 m up, tuned by a lossless 41.74 pF capacitor at the top (w16). Fed by an 8-sided 16 cm coupling loop of 2 mm wire (w17-w24) just inside the bottom. SWR 1.1 at 14.100 MHz (best match, 51 ohm, at 14.1005); SWR below 2 over only about 10 kHz, so use a fine sweep. About 0.45 dBi in free space (roughly 74% efficient). Main loop sides keep 4 segments each: shorter segments than about 4 tube radii break the thin-wire approximation and pull the resonance down." },
-  { name: "Trap vertical, 40 + 20 m, elevated radials", freq: 7.1, wires: [
+  { name: "Trap vertical, 40 + 20 m, elevated radials", freq: 7.1, bands: [7.1, 14.175], wires: [
       { x1: '0', y1: '0', z1: '8', x2: '0', y2: '0', z2: '12.96', r: '15', seg: '-1' },
       { x1: '0', y1: '0', z1: '12.96', x2: '0', y2: '0', z2: '16.29', r: '10', seg: '-1' },
       { x1: '0', y1: '0', z1: '8', x2: '6.024', y2: '6.024', z2: '2.0348', r: '1', seg: '-1' },
@@ -986,18 +1011,18 @@ const EXAMPLES = [
     ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: "Receive-only wire: 150 m at 2.5 m height with a vertical drop to ground at each end, fed at the near end through a 9:1 transformer into 50 ohm coax (Balun 9 on the source) and terminated with 470 ohm at the far end; it receives best toward +X, the terminated end. Approximate: because the wires touch the ground, the impedance and currents are solved over perfect ground, so the ground losses that shape a real Beverage are missing. Take its gain (about -10 dBi on 160 m) and F/B (about 10 dB on 160 m, more on 80 and 40 m) as indicative only." },
   { name: 'G3TXQ hexbeam, tuned per band, 50 Ω coax centre', build: 'hextable', centre: 'coax', tuned: true },
-  { name: 'EFOC29 end-fed, flat top at 8 m', freq: 3.6, wires: [{ x1: '0', y1: '0', z1: '8', x2: '29', y2: '0', z2: '8', r: '1', seg: '-1' }, { x1: '0', y1: '0', z1: '8', x2: '0', y2: '-10.392', z2: '2', r: '5', seg: '-1' }], sources: [{ pos: 'w1b', phase: 0, mag: 1, ratio: 4 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50, comment: 'EFOC29: 29 m radiator, end-fed through a 4:1 unun. Wire 2 is the outside of the coax shield, the first 12 m from the feedpoint up to the ferrite choke (modelled as an open end). The unun is the Balun 4 on the source (ideal, lossless), so the impedance and SWR shown are those the 50 ohm coax sees. Radiator radius 1 mm and shield radius 5 mm are assumptions.' },
-  { name: 'EFOC29 end-fed, flat top at 8 m, with 25 m of RG-58 to the radio', freq: 3.6, wires: [{ x1: '0', y1: '0', z1: '8', x2: '29', y2: '0', z2: '8', r: '1', seg: '-1' }, { x1: '0', y1: '0', z1: '8', x2: '0', y2: '-10.392', z2: '2', r: '5', seg: '-1' }], sources: [{ pos: 'w1b', phase: 0, mag: 1, ratio: 4 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50, feed: { cable: 'RG-58', len: 25, pw: 100 }, comment: 'EFOC29: 29 m radiator, end-fed through a 4:1 unun. Wire 2 is the outside of the coax shield, the first 12 m from the feedpoint up to the ferrite choke (modelled as an open end). The unun is the Balun 4 on the source (ideal, lossless), then 25 m of RG-58 runs to the radio (Feed line on the Calculate tab), so the readout shows the impedance, SWR and system efficiency at the radio. At 3.6 MHz the coax loses nearly a quarter of the power (SWR 3.8 at the feed point, 3.05 at the radio); the feed point values are on the Calculate tab. Radiator radius 1 mm and shield radius 5 mm are assumptions.' },
-  { name: 'EFHW-8010 end-fed half-wave, 80–10 m, inverted V', maa: "EFHW-8010\n*\n30.000\n***Wires***\n4\n0.0039,\t0,\t-1.1446,\t-0.2274,\t0,\t3.0794,\t8.000e-4,\t-1\n17.8791,\t0,\t11.1691,\t37.4889,\t0,\t2.9241,\t8.000e-4,\t-1\n-0.2446,\t0,\t2.8721,\t17.8791,\t0,\t11.1691,\t8.000e-4,\t-1\n-0.2274,\t0,\t3.0794,\t-0.2446,\t0,\t2.8721,\t8.000e-4,\t-1\n*** Source ***\n1,\t1\nw4b,\t0.0,\t1.0\n*** Load ***\n1,\t1\nw4c,\t0,\t1.5,\t0,\t0\n*** Segmentation ***\n800,\t80,\t2,\t2\n*** G/H/M/R/AzEl/X ***\n2,\t10.00,\t1,\t50.0,\t120,\t60,\t0\n### Comment ###\nEFHW-8010 end-fed half-wave for 80-10 m as an inverted V, fed through a 49:1 unun on an FT240-43 core (2:14 turns, 100 pF across the 50 ohm side), modelled with its core and copper loss (Unun or balun on the Calculate tab), so the impedance, SWR and efficiency shown are those at the 50 ohm side. Earlier versions used an ideal 49:1 and put the 100 pF in series on the 2450 ohm side; the capacitor belongs across the primary, where it compensates the leakage inductance. The 1.5 uH coil near the feed is part of the antenna. Leakage (70 nH per turn squared) and winding capacitance (4 pF) are typical values, not measured on this product.\nSommerwire XFMR: auto, FT240, 43, 1, 2, 14, 0, 70, 4, 100, 1, 50, 0.7, 0.05, 0, EFHW 49:1; FT240-43; 2:14; 100 pF" },
-  { name: 'DX Commander vertical, fed against the ground', maa: "DX Commander, fed against the ground\n*\n7.15\n***Wires***\n19\n-0.06,\t0.1,\t0.01,\t0.06,\t0.1,\t0.01,\t8.000e-04,\t-1\n0.06,\t0.1,\t0.01,\t0.11,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.11,\t0.0,\t0.01,\t0.06,\t-0.1,\t0.01,\t8.000e-04,\t-1\n0.06,\t-0.1,\t0.01,\t-0.06,\t-0.1,\t0.01,\t8.000e-04,\t-1\n-0.06,\t-0.1,\t0.01,\t-0.11,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.11,\t0.0,\t0.01,\t-0.06,\t0.1,\t0.01,\t8.000e-04,\t-1\n-0.06,\t0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.06,\t0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.11,\t0.0,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.11,\t0.0,\t0.01,\t-0.11,\t0.0,\t10.36,\t8.000e-04,\t-1\n-0.06,\t0.1,\t0.01,\t-0.06,\t0.1,\t3.83,\t8.000e-04,\t-1\n0.06,\t0.1,\t0.01,\t0.06,\t0.1,\t2.5,\t8.000e-04,\t-1\n0.11,\t0.0,\t0.01,\t0.11,\t0.0,\t7.34,\t8.000e-04,\t-1\n0.06,\t-0.1,\t0.01,\t0.06,\t-0.1,\t5.24,\t8.000e-04,\t-1\n-0.06,\t-0.1,\t0.01,\t-0.06,\t-0.1,\t3.0,\t8.000e-04,\t-1\n0.06,\t-0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.06,\t-0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.11,\t0.0,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.0,\t0.0,\t0.01,\t0.0,\t0.0,\t0.0,\t8.000e-04,\t-1\n***Source***\n1,\t0\nw19e,\t0.0,\t1.0\n***Load***\n0,\t0\n***Segmentation***\n800,\t80,\t2.0,\t2\n***G/H/M/R/AzEl/X***\n2,\t0.0,\t1,\t50.0,\t120,\t60,\t0.0" },
-  { name: 'DX Commander vertical, 16 × 5 m radials', maa: "DX Commander, 16 x 5 m radials\n*\n7.150\n***Wires***\n35\n-0.06,\t0.1,\t0.11,\t0.06,\t0.1,\t0.11,\t8.000e-4,\t-1\n0.06,\t0.1,\t0.11,\t0.11,\t0.0,\t0.11,\t8.000e-4,\t-1\n0.11,\t0.0,\t0.11,\t0.06,\t-0.1,\t0.11,\t8.000e-4,\t-1\n0.06,\t-0.1,\t0.11,\t-0.06,\t-0.1,\t0.11,\t8.000e-4,\t-1\n-0.06,\t-0.1,\t0.11,\t-0.11,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.11,\t0.0,\t0.11,\t-0.06,\t0.1,\t0.11,\t8.000e-4,\t-1\n-0.06,\t0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n0.06,\t0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n0.11,\t0.0,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.11,\t0.0,\t0.11,\t-0.11,\t0.0,\t10.46,\t8.000e-4,\t-1\n-0.06,\t0.1,\t0.11,\t-0.06,\t0.1,\t3.93,\t8.000e-4,\t-1\n0.06,\t0.1,\t0.11,\t0.06,\t0.1,\t2.6,\t8.000e-4,\t-1\n0.11,\t0.0,\t0.11,\t0.11,\t0.0,\t7.44,\t8.000e-4,\t-1\n0.06,\t-0.1,\t0.11,\t0.06,\t-0.1,\t5.34,\t8.000e-4,\t-1\n-0.06,\t-0.1,\t0.11,\t-0.06,\t-0.1,\t3.1,\t8.000e-4,\t-1\n0.06,\t-0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.06,\t-0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.11,\t0.0,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n0,\t0,\t0.11,\t0,\t0,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t5,\t0,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t4.6194,\t1.9134,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t3.5355,\t3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t1.9134,\t4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t0,\t5,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-1.9134,\t4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-3.5355,\t3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-4.6194,\t1.9134,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-5,\t0,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-4.6194,\t-1.9134,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-3.5355,\t-3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-1.9134,\t-4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t0,\t-5,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t1.9134,\t-4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t3.5355,\t-3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t4.6194,\t-1.9134,\t0.05,\t8.000e-4,\t-1\n*** Source ***\n1,\t1\nw19b,\t0.0,\t1.0\n*** Load ***\n0,\t1\n*** Segmentation ***\n800,\t80,\t2,\t2\n*** G/H/M/R/AzEl/X ***\n2,\t0.00,\t1,\t50.0,\t120,\t60,\t0\n### Comment ###\nRadiator raised 10 cm; feed wire w19 runs from the radiator hub down to the radial hub. 16 radials of 5 m, 5 cm above the ground." },
+  { name: 'EFOC29 end-fed, flat top at 8 m', freq: 3.6, bands: [3.6, 7.1, 14.175, 18.12, 21.225, 24.94, 28.5], wires: [{ x1: '0', y1: '0', z1: '8', x2: '29', y2: '0', z2: '8', r: '1', seg: '-1' }, { x1: '0', y1: '0', z1: '8', x2: '0', y2: '-10.392', z2: '2', r: '5', seg: '-1' }], sources: [{ pos: 'w1b', phase: 0, mag: 1, ratio: 4 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50, comment: 'EFOC29: 29 m radiator, end-fed through a 4:1 unun. Wire 2 is the outside of the coax shield, the first 12 m from the feedpoint up to the ferrite choke (modelled as an open end). The unun is the Balun 4 on the source (ideal, lossless), so the impedance and SWR shown are those the 50 ohm coax sees. Radiator radius 1 mm and shield radius 5 mm are assumptions.' },
+  { name: 'EFOC29 end-fed, flat top at 8 m, with 25 m of RG-58 to the radio', freq: 3.6, bands: [3.6, 7.1, 14.175, 18.12, 21.225, 24.94, 28.5], wires: [{ x1: '0', y1: '0', z1: '8', x2: '29', y2: '0', z2: '8', r: '1', seg: '-1' }, { x1: '0', y1: '0', z1: '8', x2: '0', y2: '-10.392', z2: '2', r: '5', seg: '-1' }], sources: [{ pos: 'w1b', phase: 0, mag: 1, ratio: 4 }], loads: [], ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 1, z0: 50, feed: { cable: 'RG-58', len: 25, pw: 100 }, comment: 'EFOC29: 29 m radiator, end-fed through a 4:1 unun. Wire 2 is the outside of the coax shield, the first 12 m from the feedpoint up to the ferrite choke (modelled as an open end). The unun is the Balun 4 on the source (ideal, lossless), then 25 m of RG-58 runs to the radio (Feed line on the Calculate tab), so the readout shows the impedance, SWR and system efficiency at the radio. At 3.6 MHz the coax loses nearly a quarter of the power (SWR 3.8 at the feed point, 3.05 at the radio); the feed point values are on the Calculate tab. Radiator radius 1 mm and shield radius 5 mm are assumptions.' },
+  { name: 'EFHW-8010 end-fed half-wave, 80–10 m, inverted V', bands: [3.65, 7.1, 14.175, 21.225, 28.5], maa: "EFHW-8010\n*\n30.000\n***Wires***\n4\n0.0039,\t0,\t-1.1446,\t-0.2274,\t0,\t3.0794,\t8.000e-4,\t-1\n17.8791,\t0,\t11.1691,\t37.4889,\t0,\t2.9241,\t8.000e-4,\t-1\n-0.2446,\t0,\t2.8721,\t17.8791,\t0,\t11.1691,\t8.000e-4,\t-1\n-0.2274,\t0,\t3.0794,\t-0.2446,\t0,\t2.8721,\t8.000e-4,\t-1\n*** Source ***\n1,\t1\nw4b,\t0.0,\t1.0\n*** Load ***\n1,\t1\nw4c,\t0,\t1.5,\t0,\t0\n*** Segmentation ***\n800,\t80,\t2,\t2\n*** G/H/M/R/AzEl/X ***\n2,\t10.00,\t1,\t50.0,\t120,\t60,\t0\n### Comment ###\nEFHW-8010 end-fed half-wave for 80-10 m as an inverted V, fed through a 49:1 unun on an FT240-43 core (2:14 turns, 100 pF across the 50 ohm side), modelled with its core and copper loss (Unun or balun on the Calculate tab), so the impedance, SWR and efficiency shown are those at the 50 ohm side. Earlier versions used an ideal 49:1 and put the 100 pF in series on the 2450 ohm side; the capacitor belongs across the primary, where it compensates the leakage inductance. The 1.5 uH coil near the feed is part of the antenna. Leakage (70 nH per turn squared) and winding capacitance (4 pF) are typical values, not measured on this product.\nSommerwire XFMR: auto, FT240, 43, 1, 2, 14, 0, 70, 4, 100, 1, 50, 0.7, 0.05, 0, EFHW 49:1; FT240-43; 2:14; 100 pF" },
+  { name: 'DX Commander vertical, fed against the ground', bands: [7.15, 10.12, 14.175, 18.12, 21.225, 24.94, 28.5], maa: "DX Commander, fed against the ground\n*\n7.15\n***Wires***\n19\n-0.06,\t0.1,\t0.01,\t0.06,\t0.1,\t0.01,\t8.000e-04,\t-1\n0.06,\t0.1,\t0.01,\t0.11,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.11,\t0.0,\t0.01,\t0.06,\t-0.1,\t0.01,\t8.000e-04,\t-1\n0.06,\t-0.1,\t0.01,\t-0.06,\t-0.1,\t0.01,\t8.000e-04,\t-1\n-0.06,\t-0.1,\t0.01,\t-0.11,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.11,\t0.0,\t0.01,\t-0.06,\t0.1,\t0.01,\t8.000e-04,\t-1\n-0.06,\t0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.06,\t0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.11,\t0.0,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.11,\t0.0,\t0.01,\t-0.11,\t0.0,\t10.36,\t8.000e-04,\t-1\n-0.06,\t0.1,\t0.01,\t-0.06,\t0.1,\t3.83,\t8.000e-04,\t-1\n0.06,\t0.1,\t0.01,\t0.06,\t0.1,\t2.5,\t8.000e-04,\t-1\n0.11,\t0.0,\t0.01,\t0.11,\t0.0,\t7.34,\t8.000e-04,\t-1\n0.06,\t-0.1,\t0.01,\t0.06,\t-0.1,\t5.24,\t8.000e-04,\t-1\n-0.06,\t-0.1,\t0.01,\t-0.06,\t-0.1,\t3.0,\t8.000e-04,\t-1\n0.06,\t-0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.06,\t-0.1,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n-0.11,\t0.0,\t0.01,\t0.0,\t0.0,\t0.01,\t8.000e-04,\t-1\n0.0,\t0.0,\t0.01,\t0.0,\t0.0,\t0.0,\t8.000e-04,\t-1\n***Source***\n1,\t0\nw19e,\t0.0,\t1.0\n***Load***\n0,\t0\n***Segmentation***\n800,\t80,\t2.0,\t2\n***G/H/M/R/AzEl/X***\n2,\t0.0,\t1,\t50.0,\t120,\t60,\t0.0" },
+  { name: 'DX Commander vertical, 16 × 5 m radials', bands: [7.15, 10.12, 14.175, 18.12, 21.225, 24.94, 28.5], maa: "DX Commander, 16 x 5 m radials\n*\n7.150\n***Wires***\n35\n-0.06,\t0.1,\t0.11,\t0.06,\t0.1,\t0.11,\t8.000e-4,\t-1\n0.06,\t0.1,\t0.11,\t0.11,\t0.0,\t0.11,\t8.000e-4,\t-1\n0.11,\t0.0,\t0.11,\t0.06,\t-0.1,\t0.11,\t8.000e-4,\t-1\n0.06,\t-0.1,\t0.11,\t-0.06,\t-0.1,\t0.11,\t8.000e-4,\t-1\n-0.06,\t-0.1,\t0.11,\t-0.11,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.11,\t0.0,\t0.11,\t-0.06,\t0.1,\t0.11,\t8.000e-4,\t-1\n-0.06,\t0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n0.06,\t0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n0.11,\t0.0,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.11,\t0.0,\t0.11,\t-0.11,\t0.0,\t10.46,\t8.000e-4,\t-1\n-0.06,\t0.1,\t0.11,\t-0.06,\t0.1,\t3.93,\t8.000e-4,\t-1\n0.06,\t0.1,\t0.11,\t0.06,\t0.1,\t2.6,\t8.000e-4,\t-1\n0.11,\t0.0,\t0.11,\t0.11,\t0.0,\t7.44,\t8.000e-4,\t-1\n0.06,\t-0.1,\t0.11,\t0.06,\t-0.1,\t5.34,\t8.000e-4,\t-1\n-0.06,\t-0.1,\t0.11,\t-0.06,\t-0.1,\t3.1,\t8.000e-4,\t-1\n0.06,\t-0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.06,\t-0.1,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n-0.11,\t0.0,\t0.11,\t0.0,\t0.0,\t0.11,\t8.000e-4,\t-1\n0,\t0,\t0.11,\t0,\t0,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t5,\t0,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t4.6194,\t1.9134,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t3.5355,\t3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t1.9134,\t4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t0,\t5,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-1.9134,\t4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-3.5355,\t3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-4.6194,\t1.9134,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-5,\t0,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-4.6194,\t-1.9134,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-3.5355,\t-3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t-1.9134,\t-4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t0,\t-5,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t1.9134,\t-4.6194,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t3.5355,\t-3.5355,\t0.05,\t8.000e-4,\t-1\n0,\t0,\t0.05,\t4.6194,\t-1.9134,\t0.05,\t8.000e-4,\t-1\n*** Source ***\n1,\t1\nw19b,\t0.0,\t1.0\n*** Load ***\n0,\t1\n*** Segmentation ***\n800,\t80,\t2,\t2\n*** G/H/M/R/AzEl/X ***\n2,\t0.00,\t1,\t50.0,\t120,\t60,\t0\n### Comment ###\nRadiator raised 10 cm; feed wire w19 runs from the radiator hub down to the radial hub. 16 radials of 5 m, 5 cm above the ground." },
   {"name": "6 m, 3-element Yagi, 10 m up", "freq": 50.2, "wires": [{"x1": "0", "y1": "-1.5069", "z1": "10", "x2": "0", "y2": "1.5069", "z2": "10", "r": "8", "seg": "-1"}, {"x1": "1.3044", "y1": "-1.4279", "z1": "10", "x2": "1.3044", "y2": "1.4279", "z2": "10", "r": "8", "seg": "-1"}, {"x1": "2.1094", "y1": "-1.2969", "z1": "10", "x2": "2.1094", "y2": "1.2969", "z2": "10", "r": "8", "seg": "-1"}], "sources": [{"pos": "w2c", "phase": 0, "mag": 1}], "loads": [], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 2, "z0": 50, "comment": "Three elements of 16 mm aluminium tube on a 2.1 m boom along X, 10 m up, beaming toward +X; elements on insulators above the boom (no boom correction). Reflector 3.014 m, driven element 2.856 m fed at its centre (w2c, direct 50 ohm), director 2.594 m, at 0, 1.304 and 2.109 m. SWR 1.1 over 50.0-50.5 MHz and 1.4 at 51 MHz; 7.4 dBi in free space, about 12.9 dBi at 10 m over average ground, F/B 22-26 dB. Tuned in Sommerwire; not built or measured."},
   {"name": "2 m, quarter-wave ground plane, 45° radials", "freq": 145, "wires": [{"x1": "0", "y1": "0", "z1": "10", "x2": "0", "y2": "0", "z2": "10.4916", "r": "4", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "0.3085", "y2": "0", "z2": "9.6915", "r": "2", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "0", "y2": "0.3085", "z2": "9.6915", "r": "2", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "-0.3085", "y2": "0", "z2": "9.6915", "r": "2", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "0", "y2": "-0.3085", "z2": "9.6915", "r": "2", "seg": "-1"}], "sources": [{"pos": "w1b", "phase": 0, "mag": 1}], "loads": [], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 2, "z0": 50, "comment": "Quarter-wave vertical for 2 m on top of a 10 m mast (the mast is not modelled): an 8 mm radiator of 0.492 m and four 4 mm radials of 0.436 m drooping at 45 degrees, which brings the feed impedance to about 50 ohm. SWR below 1.1 over 144-146 MHz; about 3.9 dBi at low angles over average ground. The radiated share is about 58 %: vertical polarisation loses much more in the ground reflection than horizontal. Tuned in Sommerwire; not built or measured."},
   {"name": "2 m, 5/8-wave vertical with base coil", "freq": 145, "wires": [{"x1": "0", "y1": "0", "z1": "10", "x2": "0", "y2": "0", "z2": "10.04", "r": "4", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10.04", "x2": "0", "y2": "0", "z2": "11.3571", "r": "4", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "0.49", "y2": "0", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "0", "y2": "0.49", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "-0.49", "y2": "0", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0", "y1": "0", "z1": "10", "x2": "0", "y2": "-0.49", "z2": "10", "r": "2", "seg": "-1"}], "sources": [{"pos": "w1b", "phase": 0, "mag": 1}], "loads": [{"pos": "w1c", "type": 0, "L": 0.156, "C": 0, "Q": 200, "R": 0, "X": 0}], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 2, "z0": 50, "comment": "Classic 5/8-wave vertical for 2 m, 10 m up: a 1.317 m radiator (8 mm) on a 4 cm base stub with a 0.156 uH series coil (Q 200), over four horizontal 0.49 m radials. The 5/8-wave radiator alone is capacitive; the coil cancels that, so the feed is close to 50 ohm. SWR below 1.2 over 144-146 MHz. With only four radials the radials radiate too and the main lobe tilts upward: compare its elevation pattern with the quarter-wave ground plane. Tuned in Sommerwire; not built or measured."},
   {"name": "2 m, 6-element Yagi, direct 50 Ω feed", "freq": 145, "wires": [{"x1": "0", "y1": "-0.5013", "z1": "10", "x2": "0", "y2": "0.5013", "z2": "10", "r": "3", "seg": "-1"}, {"x1": "0.4899", "y1": "-0.4979", "z1": "10", "x2": "0.4899", "y2": "0.4979", "z2": "10", "r": "3", "seg": "-1"}, {"x1": "0.5845", "y1": "-0.4625", "z1": "10", "x2": "0.5845", "y2": "0.4625", "z2": "10", "r": "3", "seg": "-1"}, {"x1": "0.9101", "y1": "-0.4567", "z1": "10", "x2": "0.9101", "y2": "0.4567", "z2": "10", "r": "3", "seg": "-1"}, {"x1": "1.2873", "y1": "-0.4508", "z1": "10", "x2": "1.2873", "y2": "0.4508", "z2": "10", "r": "3", "seg": "-1"}, {"x1": "1.7161", "y1": "-0.445", "z1": "10", "x2": "1.7161", "y2": "0.445", "z2": "10", "r": "3", "seg": "-1"}], "sources": [{"pos": "w2c", "phase": 0, "mag": 1}], "loads": [], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 2, "z0": 50, "comment": "Six elements of 6 mm aluminium on a 1.72 m boom along X, horizontal, 10 m up, beaming toward +X; elements on insulators above the boom (no boom correction). The first director sits close to the driven element (9.5 cm), which raises the feed impedance to 50 ohm, so no matching network is needed. Lengths (m): reflector 1.003, driven 0.996 (fed at its centre, w2c), directors 0.925, 0.913, 0.902, 0.890; positions 0, 0.490, 0.585, 0.910, 1.287, 1.716. SWR 1.07-1.31 over 144-146 MHz, 10.7 dBi in free space, about 15.5 dBi at 10 m over average ground, F/B 21-26 dB. Tuned in Sommerwire; not built or measured."},
   {"name": "70 cm, 9-element Yagi, direct 50 Ω feed", "freq": 435, "wires": [{"x1": "0", "y1": "-0.1642", "z1": "10", "x2": "0", "y2": "0.1642", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0.1529", "y1": "-0.1615", "z1": "10", "x2": "0.1529", "y2": "0.1615", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0.2169", "y1": "-0.1503", "z1": "10", "x2": "0.2169", "y2": "0.1503", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0.3871", "y1": "-0.1489", "z1": "10", "x2": "0.3871", "y2": "0.1489", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0.5749", "y1": "-0.1476", "z1": "10", "x2": "0.5749", "y2": "0.1476", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "0.7803", "y1": "-0.1462", "z1": "10", "x2": "0.7803", "y2": "0.1462", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "1.0033", "y1": "-0.1449", "z1": "10", "x2": "1.0033", "y2": "0.1449", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "1.2439", "y1": "-0.1436", "z1": "10", "x2": "1.2439", "y2": "0.1436", "z2": "10", "r": "2", "seg": "-1"}, {"x1": "1.5021", "y1": "-0.1422", "z1": "10", "x2": "1.5021", "y2": "0.1422", "z2": "10", "r": "2", "seg": "-1"}], "sources": [{"pos": "w2c", "phase": 0, "mag": 1}], "loads": [], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 2, "z0": 50, "comment": "Nine elements of 4 mm aluminium on a 1.50 m boom (2.2 wavelengths) along X, horizontal, 10 m up, beaming toward +X; elements on insulators above the boom (no boom correction). As in the 2 m Yagi, the close first director (6.4 cm) brings the feed to 50 ohm. Lengths (m): reflector 0.328, driven 0.323 (w2c), directors 0.301 down to 0.284; positions 0 to 1.502. SWR 1.15 over 432-435 MHz, 1.34 at 430 and 1.57 at 438 MHz; 14.0 dBi in free space, about 19.6 dBi at 10 m over average ground, F/B 17-29 dB. Element lengths at 70 cm are critical to a few millimetres: build with care, or add the boom correction for elements through a metal boom. Tuned in Sommerwire; not built or measured."},,
   {"name": "Vee beam, 20 m, 2 × 47 m legs", "freq": 14.175, "wires": [{"x1": "0", "y1": "-0.106", "z1": "12", "x2": "0", "y2": "0.106", "z2": "12", "r": "1", "seg": "-1"}, {"x1": "0", "y1": "-0.106", "z1": "12", "x2": "41.071", "y2": "-23.748", "z2": "12", "r": "1", "seg": "-1"}, {"x1": "0", "y1": "0.106", "z1": "12", "x2": "41.071", "y2": "23.748", "z2": "12", "r": "1", "seg": "-1"}], "sources": [{"pos": "w1c", "phase": 0, "mag": 1, "ratio": 4}], "loads": [], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 1, "z0": 50, "comment": "Vee beam for 20 m: two 47.4 m wires (2¼ wavelengths) from one feed point 12 m up, 60 degrees apart and opening toward +X, horizontal; the short wire w1 across the apex carries the feed. It is a bidirectional beam along the X axis (F/B about 2 dB), unterminated. The legs are tuned to resonance: 155 ohm, SWR 1.3 at 14.175 MHz through a 4:1 balun (Balun 4 on the source), 2.4 at 14.0 and 2.2 at 14.35 MHz. 12.0 dBi at 19.5 degrees over average ground; 69 % radiated, the rest lost in the ground. On 17-10 m it has 13-13.5 dBi but a very different impedance: feed it with open-wire line and a tuner there. Needs about 41 x 48 m. Designed with the New dialog; not built or measured."},
-  {"name": "Rhombic, 20–10 m, 2 λ legs, terminated", "freq": 14.175, "wires": [{"x1": "0", "y1": "-0.106", "z1": "15", "x2": "0", "y2": "0.106", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "0", "y1": "-0.106", "z1": "15", "x2": "34.452", "y2": "-24.646", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "34.452", "y1": "-24.646", "z1": "15", "x2": "68.905", "y2": "-0.106", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "0", "y1": "0.106", "z1": "15", "x2": "34.452", "y2": "24.646", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "34.452", "y1": "24.646", "z1": "15", "x2": "68.905", "y2": "0.106", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "68.905", "y1": "-0.106", "z1": "15", "x2": "68.905", "y2": "0.106", "z2": "15", "r": "1", "seg": "-1"}], "sources": [{"pos": "w1c", "phase": 0, "mag": 1, "ratio": 16}], "loads": [{"pos": "w6c", "type": 1, "L": 0, "C": 0, "Q": 0, "R": 700, "X": 0}], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 1, "z0": 50, "comment": "Terminated rhombic: four 42.3 m wires (2 wavelengths on 20 m) in a diamond 69 m long and 49 m wide, 15 m up, the legs at 36 degrees to the X axis. Fed at the near corner (w1) through a 16:1 transformer (Balun 16 on the source) and terminated with 700 ohm at the far corner (w6): a travelling-wave beam toward +X. At 14.175 MHz 14.3 dBi at 18 degrees over average ground and F/B 24 dB; the SWR stays below 1.4 from 14 to 28.5 MHz, with 14-16 dBi and F/B 20-45 dB on 20-10 m. The resistor absorbs about half of the input power and must be rated for it; 39 % is radiated. Designed with the New dialog; not built or measured."}
+  {"name": "Rhombic, 20–10 m, 2 λ legs, terminated", "freq": 14.175, "bands": [14.175, 18.12, 21.225, 24.94, 28.5], "wires": [{"x1": "0", "y1": "-0.106", "z1": "15", "x2": "0", "y2": "0.106", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "0", "y1": "-0.106", "z1": "15", "x2": "34.452", "y2": "-24.646", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "34.452", "y1": "-24.646", "z1": "15", "x2": "68.905", "y2": "-0.106", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "0", "y1": "0.106", "z1": "15", "x2": "34.452", "y2": "24.646", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "34.452", "y1": "24.646", "z1": "15", "x2": "68.905", "y2": "0.106", "z2": "15", "r": "1", "seg": "-1"}, {"x1": "68.905", "y1": "-0.106", "z1": "15", "x2": "68.905", "y2": "0.106", "z2": "15", "r": "1", "seg": "-1"}], "sources": [{"pos": "w1c", "phase": 0, "mag": 1, "ratio": 16}], "loads": [{"pos": "w6c", "type": 1, "L": 0, "C": 0, "Q": 0, "R": 700, "X": 0}], "ground": {"type": 2, "height": 0, "eps": 13, "sigma": 0.005}, "material": 1, "z0": 50, "comment": "Terminated rhombic: four 42.3 m wires (2 wavelengths on 20 m) in a diamond 69 m long and 49 m wide, 15 m up, the legs at 36 degrees to the X axis. Fed at the near corner (w1) through a 16:1 transformer (Balun 16 on the source) and terminated with 700 ohm at the far corner (w6): a travelling-wave beam toward +X. At 14.175 MHz 14.3 dBi at 18 degrees over average ground and F/B 24 dB; the SWR stays below 1.4 from 14 to 28.5 MHz, with 14-16 dBi and F/B 20-45 dB on 20-10 m. The resistor absorbs about half of the input power and must be rated for it; 39 % is radiated. Designed with the New dialog; not built or measured."}
 ];
 const clone = o => JSON.parse(JSON.stringify(o));
 // a transformer as the engine wants it: numbers, and 'auto' or pF for the compensation capacitor
@@ -1012,6 +1037,7 @@ function normalize(m) {
   m.loads = m.loads || []; m.sources = m.sources || []; m.tls = m.tls || []; m.objects = m.objects || [];
   m.params = Array.isArray(m.params) ? m.params.map(q => ({ name: String(q.name ?? ''), value: String(q.value ?? ''), kind: ['length', 'number', 'angle'].includes(q.kind) ? q.kind : 'number', note: String(q.note ?? '') })) : [];
   m.material = m.material | 0; m.z0 = +m.z0 || 50; m.comment = m.comment || '';
+  m.bands = MM.bandList(m.bands);
   m.ins = Object.assign({ t: 0, er: 3.5, tand: 0.02, wires: '' }, m.ins || {});
   m.boom = Object.assign({ d: 50, mount: 'none', axis: 'x' }, m.boom || {});
   m.feed = Object.assign({ cable: '', len: 20, z0: 50, vf: 0.66, k1: 0, k2: 0, custom: false, pw: 100, duty: 1, amb: 50 }, m.feed || {});
@@ -1235,7 +1261,7 @@ self.onmessage = (e) => {
       const pts = [];
       for (const fi of fl) {
         const a = MM.analyze(model, fi, { eff: true });
-        const pt = { f: fi, R: a.R, X: a.X, swr: a.swr, gain: a.gain, fb: a.fb, el: a.el, approx: a.approx, eff: effPt(a.eff), feed: feedPt(a.feed), xf: a.xfmr && { eta: a.xfmr.eta }, tun: tunPt(a.tuner) };
+        const pt = { f: fi, R: a.R, X: a.X, swr: a.swr, gain: a.gain, fb: a.fb, el: a.el, approx: a.approx, rdf: a.rdf, eff: effPt(a.eff), feed: feedPt(a.feed), xf: a.xfmr && { eta: a.xfmr.eta }, tun: tunPt(a.tuner) };
         pts.push(pt); self.postMessage({ id, progress: { pt, done: pts.length, of: fl.length } });
       }
       self.postMessage({ id, ok: true, data: pts });
@@ -1248,7 +1274,7 @@ self.onmessage = (e) => {
     }
   } catch (err) { self.postMessage({ id, ok: false, error: err.message || String(err) }); }
 };
-function tunPt(t) { return t && { eta: t.eta, at: t.at, type: t.type, ok: t.ok, swrIn: t.swrIn }; }
+function tunPt(t) { return t && { eta: t.eta, at: t.at, type: t.type, ok: t.ok, swrIn: t.swrIn, inR: t.inR, inX: t.inX }; }
 function feedPt(d) { return d && { R: d.R, X: d.X, swr: d.swr, eta: d.eta }; }
 function effPt(e) { return e && { rad: e.rad, ground: e.ground, cond: e.wire + e.ins, load: e.load, line: e.line, approx: e.approx }; }
 // feed height (first source) and top height (highest wire end) above the ground, from the solved mesh
@@ -1342,7 +1368,7 @@ function job(msg, onProgress, w) {
       if (msg.kind === 'calc') return resolve(fallback.pack(msg.model, msg.f, undefined, msg.wins));
       if (msg.kind === 'sweep') {
         const pts = [];
-        for (const fi of msg.freqs) { const a = MM.analyze(msg.model, fi, { eff: true }); pts.push({ f: fi, R: a.R, X: a.X, swr: a.swr, gain: a.gain, fb: a.fb, el: a.el, approx: a.approx, eff: fallback.effPt(a.eff), feed: fallback.feedPt(a.feed), xf: a.xfmr && { eta: a.xfmr.eta }, tun: fallback.tunPt(a.tuner) }); }
+        for (const fi of msg.freqs) { const a = MM.analyze(msg.model, fi, { eff: true }); pts.push({ f: fi, R: a.R, X: a.X, swr: a.swr, gain: a.gain, fb: a.fb, el: a.el, approx: a.approx, rdf: a.rdf, eff: fallback.effPt(a.eff), feed: fallback.feedPt(a.feed), xf: a.xfmr && { eta: a.xfmr.eta }, tun: fallback.tunPt(a.tuner) }); }
         return resolve(pts);
       }
       if (msg.kind === 'segcheck') return resolve(MM.segCheck(msg.model, msg.f));
@@ -1504,6 +1530,12 @@ function renderWireSegments(r) {
     counts.map((n, i) => 'w' + (i + 1) + ': ' + n + (n ? '' : ' (skipped)')).join(' · ') + ' · ' + r.nseg + ' in all' : '';
 }
 function swrClass(s) { return s <= 1.5 ? 'good' : s <= 2.5 ? 'warn' : 'bad'; }
+// the impedance and SWR a result is judged by: into a tuner at the radio, else at the radio end of a feed line, else at
+// the feed point
+function shownZ(r, tuner) {
+  const tr = tuner && tuner.at === 'radio' && tuner.type !== 'none' ? tuner : null, fdl = r.feed;
+  return { tr, R: tr ? tr.inR : fdl ? fdl.R : r.R, X: tr ? tr.inX : fdl ? fdl.X : r.X, swr: tr ? tr.swrIn : fdl ? fdl.swr : r.swr };
+}
 // early: the impedance part of a calculation still sampling its far field; the far-field fields wait for the rest
 function renderReadout(early) {
   const r = early || S.last;
@@ -1514,8 +1546,7 @@ function renderReadout(early) {
   set('#roF', fmt(r.f, 3) + ' <small>MHz</small>');
   // with a feed line, the strip shows what the radio sees
   // with a tuner at the radio the strip shows what the tuner has to match
-  const fdl = r.feed, tr = r.tuner && r.tuner.at === 'radio' && r.tuner.type !== 'none' ? r.tuner : null;
-  const zR = tr ? tr.inR : fdl ? fdl.R : r.R, zX = tr ? tr.inX : fdl ? fdl.X : r.X, sw = tr ? tr.swrIn : fdl ? fdl.swr : r.swr;
+  const fdl = r.feed, { tr, R: zR, X: zX, swr: sw } = shownZ(r, r.tuner);
   $('#roZK').textContent = tr ? 'Impedance into the tuner (Ω)' : fdl ? 'Impedance at the radio (Ω)' : 'Impedance (Ω)';
   set('#roZ', fmt(zR, 1) + (zX >= 0 ? ' + j' : ' − j') + fmt(Math.abs(zX), 1));
   $('#roZ').title = fdl ? 'Through ' + U.len(fdl.len, 1) + ' of ' + fdl.cable + '. At the feed point: ' + fmt(r.R, 1) + (r.X >= 0 ? ' + j' : ' − j') + fmt(Math.abs(r.X), 1) + ' Ω, SWR ' + (r.swr < 100 ? fmt(r.swr, 2) : '> 99') + '.' : '';
@@ -1698,6 +1729,7 @@ function loadModel(m, keepFreq, fromLink) {
   S.model = normalize(m);
   if (!keepFreq) S.calcFreq = +m.freq;
   S.phaseRef = null; S.wantI = null;
+  clearBands();
   S.held = null; $('#dropHold').hidden = true;
   renderModelFields(); renderTables(); setSweepDefaults(); drawSweep();
   edReset();
@@ -1725,7 +1757,8 @@ function changed(immediate, modelEdited = true) {
   if (!$('#segCheckOut').hidden && !$('#segCheck').disabled) $('#segCheckOut').hidden = true;
   if ($('#steerOut')) $('#steerOut').textContent = STEER_STALE;
   renderChainNotes();
-  if (modelEdited) invalidateSweep();
+  if (modelEdited) { invalidateSweep(); staleBands(); }
+  renderBands();
   S.dirty = true;
   validateCells();
   setStatus('stale', 'Press Calculate to update the results.');
@@ -1953,7 +1986,7 @@ async function calculate(opts) {
   if (S.calcBusy) { if (S.calcAgain !== 'full') S.calcAgain = live ? 'live' : 'full'; return; }
   let model;
   // a new, empty design: nothing to solve yet, and the old numbers must not linger in the strip
-  if (!S.model.wires.length) { S.last = null; renderReadout(); renderResults(); setStatus('idle', 'No wires yet: add them on the Geometry tab or draw them in the 3D editor, then add a source.'); return; }
+  if (!S.model.wires.length) { S.last = null; clearBands(); renderBands(); renderReadout(); renderResults(); setStatus('idle', 'No wires yet: add them on the Geometry tab or draw them in the 3D editor, then add a source.'); return; }
   try { model = numericModel(); } catch (e) { setStatus('err', e.message); return; }
   const key = JSON.stringify(model);
   S.calcBusy = true;
@@ -1971,6 +2004,7 @@ async function calculate(opts) {
     S.dirty = now !== key;
     if (!live) { S.history.unshift(r); if (S.history.length > 40) S.history.pop(); renderResults(); }
     renderReadout(); drawView(); drawPatterns(); drawSmith(); drawEdPolar();
+    if (!live && !S.dirty) bandsAfter(r, model, key);
     const mirrorNote = r.ground === 2 && r.earthed && r.earthed.length ? ' · impedance over the perfect mirror because ' + r.earthed.slice(0, 4).map(w => 'w' + (w + 1)).join(', ') + (r.earthed.length > 4 ? ' …' : '') + (r.earthed.length > 1 ? ' touch' : ' touches') + ' the ground' : '';
     setStatus(S.dirty ? 'stale' : 'ok', (live ? 'Live while editing · ' : '') + r.nseg + ' segments, ' + r.N + ' unknowns, ' + Math.round(r.ms) + ' ms' + mirrorNote + (r.ground === 2 && r.segs.some(q => q[2] < 0 || q[5] < 0) ? ' · wires in the soil: experimental, see the Help' : '') + (r.warnings.length ? ' · ' + r.warnings.length + ' warning(s) on the Calculate tab' : ''));
     $('#warnList').innerHTML = r.warnings.map(w => '<li></li>').join('');
@@ -2490,6 +2524,7 @@ function dragMove(sx, sy) {
     ED.hover = { kind: 'grid', p: v3.add(d.groups[0][0], delta) };
   }
   S.dirty = true;
+  staleBands();
   if ($('#steerOut')) $('#steerOut').textContent = STEER_STALE;
   drawView();
   if ($('#autoCalc').checked) calculate({ live: true });
@@ -3441,7 +3476,7 @@ function updateSweepControls() {
   $('#swPlan').textContent = plan;
 }
 $('#swMode').onchange = updateSweepControls;
-$('#swRegion').onchange = () => { fillRangeOptions(); updateSweepControls(); drawSweep(); };
+$('#swRegion').onchange = () => { fillRangeOptions(); renderBands(); updateSweepControls(); drawSweep(); };
 // typing a range by hand means a custom range
 ['#swFrom', '#swTo'].forEach(id => $(id).addEventListener('input', () => { if ($('#swMode').value.startsWith('band:')) $('#swMode').value = 'custom'; }));
 fillRangeOptions();
@@ -3553,6 +3588,98 @@ $('#resBtn').onclick = async () => {
   } catch (e) { $('#swStatus').textContent = stale() ? 'The frequency or the model changed during the search. Search again to find resonance.' : e.message; }
 };
 
+/* ---------------- band strip (after Joeri Van Dooren's edition) ---------------- */
+// The model lists the frequencies of its bands (m.bands, MHz). After a full calculation the bands without a result for
+// this model are solved in workers of their own, lowest first; choosing a band makes it the calculation frequency.
+// S.band = { key, model, rows: frequency -> result, why: frequency -> error }: the results of one numeric model.
+let bandRun = null;
+const BAND_MAX = 16, sameF = (a, b) => Math.abs(a - b) < 1e-6;
+function stopBands() { if (bandRun) { bandRun.forEach(w => w.terminate()); bandRun = null; } }
+function clearBands() { stopBands(); S.band = null; S.bandStale = false; }
+// the model is being changed: the results stay in view, dimmed, until the next calculation
+function staleBands() { stopBands(); S.bandStale = true; $('#bandStrip').classList.toggle('stale', !!S.band); }
+function bandName(f) {
+  const b = bandsFor().concat(...[1, 2, 3].map(k => HAM_BANDS[k].concat(VU_BANDS[k]))).find(([lo, hi]) => f >= lo - 1e-9 && f <= hi + 1e-9);
+  return b ? b[2] : '';
+}
+const bandRowOf = (r, tuner) => { const z = shownZ(r, tuner); return { R: z.R, X: z.X, swr: z.swr, fb: r.fb, rdf: r.rdf, approx: r.approx }; };
+function bandsAfter(r, model, key) {
+  if (!S.band || S.band.key !== key) { stopBands(); S.band = { key, model, rows: new Map(), why: new Map() }; }
+  S.bandStale = false;
+  const f = S.model.bands.find(x => sameF(x, r.f));
+  if (f !== undefined) { S.band.rows.set(f, bandRowOf(r, r.tuner)); S.band.why.delete(f); }
+  fillBands();
+}
+// without background workers a band is calculated only when it is chosen: solving them all would freeze the page
+function fillBands() {
+  const B = S.band;
+  if (B && !S.bandStale && !S.dirty && workerUrl && !bandRun) {
+    const left = () => S.model.bands.find(f => !B.rows.has(f) && !B.why.has(f) && !taken.has(f)), taken = new Set();
+    const n = S.model.bands.filter(f => !B.rows.has(f) && !B.why.has(f)).length;
+    const run = bandRun = [];
+    let busy = 0;
+    const next = w => {
+      const f = left();
+      if (f === undefined) { if (!busy) { stopBands(); renderBands(); } return; }
+      taken.add(f); busy++; w.f = f;
+      w.postMessage({ id: 0, kind: 'sweep', model: B.model, freqs: [f] });
+    };
+    const done = (w, err) => { busy--; if (err) B.why.set(w.f, err); };
+    for (let i = Math.min(n, 4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)); i > 0; i--) {
+      const w = makeWorker(); run.push(w);
+      w.onmessage = e => {
+        if (bandRun !== run) return;
+        if (e.data.progress) { const p = e.data.progress.pt; B.rows.set(w.f, bandRowOf(p, p.tun)); renderBands(); return; }
+        done(w, e.data.ok ? null : e.data.error || 'Not calculated.'); next(w); if (bandRun === run) renderBands();
+      };
+      w.onerror = ev => { if (bandRun !== run) return; done(w, ev.message || 'A background worker failed.'); renderBands(); if (!busy) stopBands(); };
+    }
+    if (n) run.slice().forEach(next); else bandRun = null;
+  }
+  renderBands();
+}
+function renderBands() {
+  const row = $('#bandRow'), fl = S.model.bands, B = S.band, at = document.activeElement, had = row.contains(at) ? [at.className, at.dataset.f] : null;
+  const num = x => fmt(Math.abs(x) < 0.05 ? 0 : x, 1);
+  $('#bandStrip').classList.toggle('stale', !!(B && S.bandStale));
+  const left = row.scrollLeft;
+  row.innerHTML = fl.map(f => {
+    const r = B && B.rows.get(f), why = B && B.why.get(f), name = bandName(f), on = sameF(f, S.calcFreq), ap = r && r.approx ? '≈ ' : '';
+    const wait = bandRun && !r && !why ? '…' : '–';
+    const res = r ? 'SWR <span class="' + swrClass(r.swr) + '">' + (r.swr < 100 ? fmt(r.swr, 2) : '> 99') + '</span>' : why ? 'not calculated' : 'SWR ' + wait;
+    const more = r ? fmt(r.R, 1) + (r.X >= 0 ? ' + j' : ' − j') + fmt(Math.abs(r.X), 1) + ' Ω · F/B ' + num(r.fb) + ' · RDF ' + ap + num(r.rdf) : 'Z ' + wait + ' · F/B ' + wait + ' · RDF ' + wait;
+    return '<span class="bandchip"><button type="button" class="bandpick" data-f="' + f + '" aria-pressed="' + on + '" title="' + esc(why || 'Calculate at ' + f + ' MHz (F/B and RDF in dB)') + '"><span><b>' + (name || f + ' MHz') + '</b>' + (name ? ' <small>' + f + ' MHz</small>' : '') + ' <span class="res">' + res + '</span></span><small class="res">' + more + '</small></button>' +
+      '<button type="button" class="bandx" data-f="' + f + '" title="Remove from the strip" aria-label="Remove ' + (name || f + ' MHz') + ' from the bands">×</button></span>';
+  }).join('');
+  row.scrollLeft = left;
+  if (had) { const b = [...row.querySelectorAll('button')].find(x => x.className === had[0] && x.dataset.f === had[1]); if (b) b.focus({ preventScroll: true }); }
+  // the bands not in the strip yet, at the frequency the New dialog uses for them, else in the middle
+  const std = ([lo, hi]) => { const b = WMStart.BANDS.find(x => x[1] >= lo && x[1] <= hi); return b ? b[1] : +((lo + hi) / 2).toFixed(3); };
+  const free = bandsFor().filter(([lo, hi]) => !fl.some(f => f >= lo - 1e-9 && f <= hi + 1e-9)), f0 = +S.calcFreq;
+  $('#bandAdd').disabled = fl.length >= BAND_MAX;
+  $('#bandAdd').innerHTML = '<option value="">Add band…</option>' + (f0 > 0 && !fl.some(f => sameF(f, f0)) ? '<option value="' + f0 + '">This frequency, ' + f0 + ' MHz</option>' : '') +
+    free.map(b => '<option value="' + std(b) + '">' + b[2] + ', ' + std(b) + ' MHz</option>').join('');
+}
+$('#bandAdd').onchange = e => {
+  const f = +e.target.value; if (!(f > 0)) return;
+  S.model.bands = MM.bandList(S.model.bands.concat(f));
+  // the result on show may already be this band's
+  if (S.last && S.band && !S.bandStale && !S.dirty && sameF(S.last.f, f)) S.band.rows.set(f, bandRowOf(S.last, S.last.tuner));
+  stopBands(); fillBands();
+};
+$('#bandRow').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const f = +b.dataset.f;
+  if (b.className === 'bandx') { S.model.bands = S.model.bands.filter(x => x !== f); stopBands(); fillBands(); $('#bandAdd').focus({ preventScroll: true }); return; }
+  S.calcFreq = f; $('#cFreq').value = f; setSweepDefaults(); changed(true, false);
+  if (!$('#autoCalc').checked) calculate();
+  drawSweep();
+};
+// pinned to the top of the window while the geometry is edited; what gets the focus then stays clear of it
+function pinBands(on) { $('#bandStrip').classList.toggle('pin', on); bandClearance(); }
+function bandClearance() { const el = $('#bandStrip'); document.documentElement.style.scrollPaddingTop = el.classList.contains('pin') ? el.offsetHeight + 8 + 'px' : ''; }
+if (window.ResizeObserver) new ResizeObserver(bandClearance).observe($('#bandStrip'));
+
 /* ---------------- help (help.html, also readable on its own) ---------------- */
 let helpLoaded = false;
 async function loadHelp() {
@@ -3571,6 +3698,7 @@ async function loadHelp() {
 function showTab(name) {
   $$('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
   $$('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== name);
+  pinBands(name === 'geometry' || name === 'view');
   if (name === 'geometry') renderTables();
   if (name === 'view') renderInspector();
   if (name === 'help') loadHelp();
@@ -3816,7 +3944,7 @@ function hexTableModel(centre, tuned) {
   const h = hexbeamFromTable(table, { centre, z0: 50, vf: 0.66 });
   const dims = h.geo.map(g => g.name + ': R ' + g.R.toFixed(3) + ' m, driver edge ' + g.d.toFixed(3) + ' m, tail ' + g.t.toFixed(3) + ' m').join('; ');
   return {
-    name: 'G3TXQ hexbeam ' + (tuned ? 'tuned per band' : 'from dimension table') + ', ' + (centre === 'coax' ? '50 Ω coax centre' : 'twin-wire centre'), freq: 14.175,
+    name: 'G3TXQ hexbeam ' + (tuned ? 'tuned per band' : 'from dimension table') + ', ' + (centre === 'coax' ? '50 Ω coax centre' : 'twin-wire centre'), freq: 14.175, bands: [14.175, 18.12, 21.225, 24.94, 28.5],
     wires: h.wires, sources: h.sources, loads: [], tls: h.tls,
     seg: { dm1: 800, dm2: 80, sc: 2, ec: 1 }, ground: { type: 2, height: 10, eps: 13, sigma: 0.005 }, material: 1, z0: 50,
     comment: (tuned ? 'Tuned per band in Sommerwire (driver lengths, plus the whole 12 m band). ' : '') + 'Built from the G3TXQ dimension table with all wires on each band\'s hexagon. ' + dims
@@ -3946,7 +4074,7 @@ $('#newForm').addEventListener('submit', e => {
 $('#exampleSel').onchange = e => {
   if (e.target.value === '') return;
   const ex = EXAMPLES[+e.target.value];
-  S.history = []; loadModel(ex.build === 'hextable' ? hexTableModel(ex.centre, ex.tuned) : ex.maa ? modelFromMAA(ex.maa) : clone(ex)); e.target.value = '';
+  S.history = []; loadModel(ex.build === 'hextable' ? hexTableModel(ex.centre, ex.tuned) : ex.maa ? Object.assign(modelFromMAA(ex.maa), { bands: ex.bands }) : clone(ex)); e.target.value = '';
 };
 $('#openBtn').onclick = () => $('#fileIn').click();
 $('#fileIn').onchange = e => {
@@ -4100,7 +4228,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.20.1', SW_DATE = '2026-12-25';
+const SW_VERSION = '1.21.0', SW_DATE = '2026-12-27';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
