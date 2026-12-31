@@ -1,0 +1,234 @@
+<body class="wb">
+<header id="bar">
+  <div class="brand" title="Sommerwire, Wire Antenna Modeler">{{svg}}<h1>Sommerwire</h1><small class="ver" id="swVer"></small></div>
+  <div class="tools">{{id:newBtn}}{{id:exampleSel}}
+    <label class="file"><input type="file" id="fileIn" accept=".maa,.MAA,.txt"><button type="button" id="openBtn">Open .maa</button></label>{{id:saveBtn}}{{id:shareBtn}}
+  </div>
+  <span class="sp"></span>
+  <div class="tools">{{id:prefBeta}}{{id:prefUnits}}{{id:prefTheme}}
+    <button type="button" id="helpBtn" class="ghost">Help</button><button type="button" id="aboutBtn" class="ghost">About</button>
+  </div>
+</header>
+
+<main id="desk">
+  <!-- ============ INPUT ============ -->
+  <nav id="rail" aria-label="Designs and input sections">
+    <div id="designs" role="group" aria-label="Design to edit"></div>
+    <button type="button" data-side="antenna" aria-pressed="true">{{icon:st-antenna}}<span>Antenna</span></button>
+    <button type="button" data-side="feed"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14h6M20 14h6"/><circle cx="14" cy="14" r="6"/><path d="M11 14c1-3 2-3 3 0s2 3 3 0"/></svg><span>Feed, loads</span></button>
+    <button type="button" data-side="ground">{{icon:st-ground}}<span>Ground</span></button>
+    <button type="button" data-side="station">{{icon:st-radio}}<span>Station</span></button>
+  </nav>
+
+  <section id="left" aria-label="Input">
+    <div id="runbar">
+      {{fld:mName}}
+      <label class="fld"><span>Frequency (MHz)</span><input id="cFreq" inputmode="decimal" title="The frequency of the calculation; the design frequency, which sets R in expressions, is under Design"></label>
+      <label class="fld chk" title="Recalculate on every edit"><input type="checkbox" id="autoCalc" checked><span>Auto</span></label>
+      {{id:calcBtn}}
+    </div>
+
+    <div class="side" data-sidebox="antenna">
+      <section class="sec" data-sec="design"><header><button type="button" class="sec-t">Design</button></header>
+        <div class="sec-b">
+          <div class="fg">{{fld:mFreq}}<div class="fld"><span>Wavelength λ</span><div class="mono" id="mLambda">–</div></div></div>
+          {{fld:mComment}}
+        </div></section>
+      <section class="sec" data-sec="params"><header><button type="button" class="sec-t">Parameters</button><button type="button" class="qm" popovertarget="h-par">?</button><span class="sp"></span>{{id:addPar}}</header>
+        <div class="pop" popover id="h-par">{{id:hintPars}}</div>
+        <div class="sec-b"><div class="tscroll">{{id:parTbl}}</div></div></section>
+      <section class="sec" data-sec="wires"><header><button type="button" class="sec-t">Wires</button><button type="button" class="qm" popovertarget="h-wire">?</button><span class="sp"></span><button type="button" popovertarget="tubePop">Tube element…</button><button type="button" id="edRadials" title="A fan of radials from a hub">Radials…</button>{{id:addWire}}</header>
+        <div class="pop" popover id="h-wire">{{id:hintWires}}</div>
+        <div class="pop" popover id="tubePop"><h3>Add a tube element (telescoping sections)</h3>{{id:hintTube}}
+          <div class="fg">{{fld:tbX}}{{fld:tbZ}}</div>
+          <label class="fld"><span>Sections, centre outward</span><input id="tbS" spellcheck="false" autocomplete="off" value="1.2x32, 1.2x25, 1.5x20, 1.55x16"></label>
+          <p class="hint" id="tbMsg"></p>
+          <div class="btns"><button type="button" class="primary" id="tbAdd">Add element</button></div></div>
+        <div class="sec-b"><div class="tscroll">{{id:wireTbl}}</div></div></section>
+      <section class="sec" data-sec="material"><header><button type="button" class="sec-t">Wire, insulation and boom</button></header>
+        <div class="sec-b"><div class="fg">{{fld:cMat}}{{fld:iT}}{{fld:iEr}}{{fld:iTd}}{{fld:iW}}</div>
+          <div class="fg">{{fld:bMount}}{{fld:bD}}{{fld:bAx}}</div></div></section>
+      <section class="sec closed" data-sec="mesh"><header><button type="button" class="sec-t">Segmentation</button><button type="button" class="qm" popovertarget="h-seg">?</button><span class="sp"></span>{{id:segCheck}}</header>
+        <div class="pop" popover id="h-seg">{{hint:Segmentation of every wire in the model}}</div>
+        <div class="sec-b"><div class="fg">{{fld:sDm1}}{{fld:sDm2}}{{fld:sSc}}</div>
+          {{id:segCheckOut}}
+          {{id:solvedMesh}}</div></section>
+    </div>
+
+    <div class="side" data-sidebox="feed" hidden>
+      <section class="sec" data-sec="sources"><header><button type="button" class="sec-t">Sources</button><button type="button" class="qm" popovertarget="h-src">?</button><span class="sp"></span>{{id:addSrc}}</header>
+        <div class="pop" popover id="h-src">{{hint:Voltage sources. Balun n:1}}</div>
+        <div class="sec-b"><div class="tscroll">{{id:srcTbl}}</div>{{id:srcXfmr}}</div></section>
+      <section class="sec" data-sec="loads"><header><button type="button" class="sec-t">Loads</button><button type="button" class="qm" popovertarget="h-load">?</button><span class="sp"></span>{{id:addLoad}}</header>
+        <div class="pop" popover id="h-load">{{hint:Series L/C, a parallel L/C trap}}</div>
+        <div class="sec-b cards"><p class="none">No loads.</p>{{id:loadTbl}}</div></section>
+      <section class="sec" data-sec="lines"><header><button type="button" class="sec-t">Transmission lines</button><button type="button" class="qm" popovertarget="h-tl">?</button><span class="sp"></span>{{id:addTl}}</header>
+        <div class="pop" popover id="h-tl">{{hint:A line between two feed points}}</div>
+        <div class="sec-b cards"><p class="none">No transmission lines.</p>{{id:tlTbl}}</div></section>
+    </div>
+
+    <div class="side" data-sidebox="ground" hidden>
+      <section class="sec" data-sec="ground"><header><button type="button" class="sec-t">Ground</button><button type="button" class="qm" popovertarget="h-gnd">?</button></header>
+        <div class="pop" popover id="h-gnd">{{hint:With Real ground, the impedance is solved}}</div>
+        <div class="sec-b"><div class="fg">{{fld:cGround}}<div class="slide">{{fld:cHeight}}<input type="range" id="slHeight" aria-label="Add height"></div>{{fld:cSoil}}<div class="slide">{{fld:cEps}}<input type="range" id="slEps" min="1" max="81" step="1" aria-label="Ground εr"></div><div class="slide">{{fld:cSig}}<input type="range" id="slSig" min="-1" max="3.7" step="0.02" aria-label="Conductivity" title="Each step to the right multiplies the conductivity: 0.1 to 5000 mS/m"></div>{{fld:cNf}}</div></div></section>
+      <section class="sec" data-sec="houses"><header><button type="button" class="sec-t">Buildings</button><button type="button" class="qm" popovertarget="h-obj">?</button><span class="sp"></span>{{id:addHouse}}</header>
+        <div class="pop" popover id="h-obj">{{hint:A house beside the antenna.}}</div>
+        <div class="sec-b cards"><p class="none">No buildings.</p>{{id:objTbl}}</div></section>
+    </div>
+
+    <div class="side" data-sidebox="station" hidden>
+      <section class="sec" data-sec="xfmr"><header>{{icon:st-xfmr}}<button type="button" class="sec-t">Unun or balun <small>at the feed point</small></button></header>
+        <div class="sec-b"><div class="fg">{{fld:xPre}}{{fld:fAmb}}</div>{{id:xDet}}{{id:xNote}}</div></section>
+      <section class="sec" data-sec="line"><header>{{icon:st-feed}}<button type="button" class="sec-t">Feed line <small>to the shack</small></button></header>
+        <div class="sec-b"><div class="fg">{{fld:fCab}}{{fld:fLen}}{{fld:fZ0}}{{fld:fVf}}{{fld:fA10}}{{fld:fA100}}</div>{{id:fNote}}</div></section>
+      <section class="sec" data-sec="tuner"><header>{{icon:st-tuner}}<button type="button" class="sec-t">Tuner <small>at the radio or the antenna</small></button></header>
+        <div class="sec-b"><div class="fg">{{fld:tType}}{{fld:tAt}}{{fld:tQL}}{{fld:tQC}}{{fld:tCmax}}{{fld:tLmax}}</div>{{id:tNote}}</div></section>
+      <section class="sec" data-sec="radio"><header><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="22" height="14" rx="2"/><circle cx="18.5" cy="15" r="3.5"/><path d="M7 13h5M7 17h5"/><path d="M9 8l7-5"/></svg><button type="button" class="sec-t">Radio <small>reference, power and mode</small></button></header>
+        <div class="sec-b"><div class="fg">{{fld:cZ0}}{{fld:fPw}}{{fld:fDuty}}</div></div></section>
+    </div>
+
+  <!-- the optimizer stays below the tables of Antenna and Feed, loads: opened, those tables show what it may change -->
+    <section id="optDock" aria-label="Optimize">
+      <header><button type="button" class="sec-t" id="optToggle" aria-expanded="false">Optimize</button><button type="button" class="qm" popovertarget="h-var">?</button><span class="note" id="optCount"></span><span class="sp"></span>{{id:optStart}}{{id:optStop}}{{id:optApply}}</header>
+      <div class="pop" popover id="h-var"><p class="hint">Click a ring in the tables above to let the optimizer change that value; click it again to leave it out. Rings are on parameters, on the coordinates of a wire end and on the values of a load. The ring at a wire's number holds its length and its position as a whole.</p>
+        <p class="hint">Moving a wire end also moves every wire end touching it, so connections stay intact. "Length, centre fixed" suits Yagi and dipole elements; "Length, begin fixed" suits legs and radials that start at the feed point. One parameter can lengthen both halves of an element or scale a whole array, so fewer variables are needed and symmetry is kept.</p>
+        <h3>Goals</h3>{{hint:Weight 0 switches a goal off.}}<div id="h-goal"></div>
+        <h3>Bands</h3><p class="hint">Ticking a band adds one frequency in it to the list: the current one if it lies in that band, else the one the band strip uses, else its usual frequency. The design is then judged on all listed frequencies together. For a good match over a whole band, type its edges as well, such as 14.0, 14.35.</p></div>
+      <div id="optBody">
+        <div class="tscroll">{{id:varTbl}}</div><p class="hint" id="varEmpty">Nothing chosen yet: click a ring ◯ in the tables above, or use a button below.</p>
+        <div class="btns">{{id:addVarPars}}{{id:addVarLens}}<button type="button" id="varClear">Clear</button></div>
+        <div class="tscroll">{{id:goalTbl}}</div>
+        <div class="fg">{{fld:oFreqs}}{{fld:oMax}}</div>
+        <div id="optBands" role="group" aria-label="Bands to optimize for"></div>
+      </div>
+      {{id:optStatus}}
+      <div class="pop" popover id="wirePop"><h3 id="wirePopT"></h3><div id="wirePopB"></div></div>
+    </section>
+  </section>
+
+  <div class="split v" data-split="left" role="separator" aria-orientation="vertical" aria-label="Width of the input side" tabindex="0"></div>
+
+  <!-- ============ RESULTS ============ -->
+  <section id="right" aria-label="Results">
+    <div class="readout" aria-label="Latest result">
+      <div class="ro"><div class="k" id="roFK">Frequency</div><div class="v" id="roF">–</div></div>
+      <div class="ro wide"><div class="k" id="roZK">Impedance (Ω)</div><div class="v" id="roZ">–</div></div>
+      <div class="ro"><div class="k" id="roSwrK">SWR 50 Ω</div><div class="v" id="roSWR">–</div></div>
+      <div class="ro"><div class="k">Gain</div><div class="v" id="roG">–</div></div>
+      <div class="ro"><div class="k" id="roEffK">Efficiency</div><div class="v" id="roEff">–</div></div>
+      <div class="ro"><div class="k">F/B</div><div class="v" id="roFB">–</div></div>
+      <div class="ro"><div class="k">Elevation</div><div class="v" id="roEl">–</div></div>
+      <div class="ro"><div class="k">Polarization</div><div class="v" id="roPol">–</div></div>
+      <div class="ro hts"><div title="Height above the ground of the first source, Add height included"><span class="k">Feed height</span> <b id="roFH">–</b> <small id="roFHAt"></small></div><div title="Highest wire end above the ground, Add height included"><span class="k">Top height</span> <b id="roTH">–</b> <small id="roTHAt"></small></div></div>
+    </div>
+    {{id:bandStrip}}
+
+    <div id="upper">
+      <section class="pane" id="paneModel" aria-label="Model">
+        <header><div class="ptabs" role="tablist" data-tabs="model"><button type="button" role="tab" data-view="modelView">3D model</button><button type="button" role="tab" data-view="ffView">3D pattern</button></div>
+          <div class="ptools" data-for="modelView">
+            <div class="seg" role="group" aria-label="Editor mode"><button type="button" data-mode="select" aria-pressed="true" title="Select and move wires (S)">Select</button><button type="button" data-mode="draw" aria-pressed="false" title="Draw wires (D)">Draw</button><button type="button" data-mode="rotate" aria-pressed="false" title="Rotate, pan and zoom (R)">Rotate</button></div>
+            <button type="button" id="edUndo" disabled title="Undo (Ctrl Z or ⌘Z)">Undo</button><button type="button" id="edRedo" disabled>Redo</button>
+            <div class="seg" role="group" aria-label="View direction"><button type="button" data-vp="iso">3D</button><button type="button" data-vp="top" title="X–Y">Top</button><button type="button" data-vp="front" title="X–Z">Front</button><button type="button" data-vp="side" title="Y–Z">Side</button></div>
+            {{id:edFit}}{{id:edFeed}}
+            <button type="button" popovertarget="gridPop">Grid ▾</button><button type="button" popovertarget="showPop">Show ▾</button><button type="button" class="qm" popovertarget="h-ed">?</button>
+          </div>
+          <div class="ptools" data-for="ffView">
+            <div class="seg"><button type="button" data-fp="iso">3D</button><button type="button" data-fp="top" title="X–Y">Top</button><button type="button" data-fp="front" title="X–Z">Front</button><button type="button" data-fp="side" title="Y–Z">Side</button></div>
+            <label class="ck"><input type="checkbox" id="ffAnt" checked>Antenna</label><label class="ck"><input type="checkbox" id="ffMesh" checked>Mesh lines</label><button type="button" class="qm" popovertarget="h-ff">?</button>
+          </div>
+          <button type="button" class="max" data-max="paneModel" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
+        <div class="pop" popover id="gridPop"><div class="fg">{{fld:edPlane}}{{fld:edOff}}{{fld:edStep}}{{fld:edRad}}</div>{{fld:edSnap}}</div>
+        <div class="pop" popover id="showPop">{{fld:showSeg}}{{fld:showCur}}{{fld:edLobe}}{{fld:edSpin}}<label class="fld chk"><input type="checkbox" id="showOthers" checked><span>Other designs (A, B, C)</span></label></div>
+        <div class="pop" popover id="h-ed"><p class="hint">Draw: click to start a wire and click again to end it. Clicking on a wire end connects to it; clicking along a wire splits it there. Select a wire to see and change its numbers.</p>
+          <p class="hint">Rotate: drag to turn, Shift+drag to pan, scroll or pinch to zoom toward the pointer. In the other modes, right-drag or Alt+drag turns. Double-click a wire to rotate around it.</p>
+          <p class="hint">Keys: <kbd>S</kbd> select, <kbd>D</kbd> draw, <kbd>R</kbd> rotate, <kbd>Esc</kbd> stop, <kbd>Del</kbd> delete, <kbd>⌘Z</kbd>/<kbd>Ctrl Z</kbd> undo.</p></div>
+        <div class="pop" popover id="h-ff"><p class="hint">Drag to rotate, wheel or pinch to zoom. The distance from the centre is dB relative to the maximum, down to −40 dB, sampled every 5°. It follows the polarization chosen at Far field ("Horizontal + vertical" shows the total field).</p></div>
+        <div class="pbody">
+          <div id="stepNote" hidden><span></span><button type="button" id="stepBack">Back to my model</button></div>
+          <div class="view" id="modelView" data-panel="view">
+            <div class="canvasbox view3d" id="viewBox"><canvas id="view3d"></canvas><div class="coord" id="edCoord" hidden></div></div>
+            {{id:inspector}}
+            <div class="foot"><p class="hint" id="edHint"></p><div class="legend" id="viewLegend"></div></div>
+          </div>
+          <div class="view" id="ffView" hidden><div class="canvasbox view3d" id="ffBox"><canvas id="ff3d"></canvas></div><div class="foot"><div class="legend" id="ffLegend"></div></div></div>
+        </div>
+      </section>
+
+      <div class="split v" data-split="far" role="separator" aria-orientation="vertical" aria-label="Width of the far-field pane" tabindex="0"></div>
+
+      <section class="pane" id="paneFar" aria-label="Far field">
+        <header><div class="ptabs" role="tablist" data-tabs="far"><button type="button" role="tab" data-view="polarView">Far field</button></div>
+          <div class="ptools" data-for="polarView">{{id:polSel}}<button type="button" id="holdBtn" title="Hold for comparison: keeps this pattern in view, dashed">Hold</button><button type="button" id="dropHold" class="ghost" hidden>Clear held</button><button type="button" popovertarget="anglePop" title="The elevations and the window of the gain table">Angles ▾</button><button type="button" class="qm" popovertarget="h-pol">?</button></div>
+          <button type="button" class="max" data-max="paneFar" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
+        <div class="pop" popover id="h-pol">{{hint:Scale: dB relative to the maximum}}
+          <p class="hint"><b>Gain at angles.</b> Point at a row of the table to read what the figure means, or enlarge the pane to see it beside each one. Angles ▾ sets the elevations and your window.</p>{{hint:Mean gains are the radiated power}}{{id:patPol}}</div>
+        <div class="pop" popover id="anglePop"><h3>Gain at angles</h3>{{fld:toAt}}
+          <div class="fg">{{fld:toE1}}{{fld:toE2}}{{fld:toA1}}{{fld:toA2}}</div></div>
+        <div class="pbody">
+          <div class="view" id="polarView"><div class="polars">
+            <div class="plot"><span id="azTitle">Azimuth</span><div class="canvasbox"><canvas id="azPlot"></canvas></div></div>
+            <div class="elcol"><div class="plot"><span id="elTitle">Elevation</span><div class="canvasbox"><canvas id="elPlot"></canvas></div></div>
+              <div class="angles tscroll">{{id:patFig}}</div></div></div>
+            <div class="foot"><div class="legend" id="patLegend"></div></div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="split h" data-split="dock" role="separator" aria-orientation="horizontal" aria-label="Height of the lower pane" tabindex="0"></div>
+
+    <div id="lower">
+    <section class="pane" id="paneDock" aria-label="Sweep and other results">
+      <header><div class="ptabs" role="tablist" data-tabs="dock"><button type="button" role="tab" data-view="sweepView">Sweep charts</button><button type="button" role="tab" data-view="bandsView">Sweep per band</button><button type="button" role="tab" data-view="sourcesView">Sources and loads</button><button type="button" role="tab" data-view="calcsView">Calculations</button><button type="button" role="tab" data-view="optView">Optimizer</button></div>
+        <div class="ptools runrow" data-for="sweepView bandsView">{{id:swMode}}
+          <label class="sw-c"><input id="swFrom" inputmode="decimal" aria-label="From (MHz)" title="From (MHz)"></label><label class="sw-c">–<input id="swTo" inputmode="decimal" aria-label="To (MHz)" title="To (MHz)">MHz</label><label class="sw-c"><input id="swN" class="cnt" inputmode="numeric" value="41" aria-label="Points" title="Number of points">points</label>
+          <label class="sw-h" hidden><input id="swPer" class="cnt" inputmode="numeric" value="9" title="Points per band">points per band</label><label class="sw-h" id="swStepLab" hidden>every<input id="swStep" class="cnt" inputmode="decimal" value="0.25" title="Step between bands (MHz)">MHz between</label>
+          {{id:swRun}}{{id:resBtn}}<button type="button" popovertarget="chartPop">Options ▾</button></div>
+        <div class="ptools" data-for="calcsView">{{id:clearRes}}<button type="button" class="qm" popovertarget="h-res">?</button></div>
+        <button type="button" class="max" data-max="paneDock" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
+      <div class="pop" popover id="chartPop"><h3>Charts shown</h3><label class="ck"><input type="checkbox" data-chart="cSwr">SWR</label><label class="ck"><input type="checkbox" data-chart="cZ">Impedance</label><label class="ck"><input type="checkbox" data-chart="cG">Gain and F/B</label><label class="ck"><input type="checkbox" data-chart="cEff">Efficiency</label><label class="ck"><input type="checkbox" data-chart="cSmith">Smith chart</label>{{fld:swRegion}}</div>
+      <div class="pop" popover id="h-res">{{hint:Each calculation adds a row}}</div>
+      <div class="pbody">
+        <div class="view" id="sweepView"><div class="charts">
+          <div class="plot" id="cSwr"><div class="charthead"><span>SWR</span><div class="legend" id="lgSwr"></div></div><div class="canvasbox"><canvas id="chSwr"></canvas></div></div>
+          <div class="plot" id="cZ"><div class="charthead"><span>Impedance (Ω)</span><div class="legend" id="lgZ"></div></div><div class="canvasbox"><canvas id="chZ"></canvas></div></div>
+          <div class="plot" id="cG"><div class="charthead"><span>Gain and F/B</span><div class="legend" id="lgG"></div></div><div class="canvasbox"><canvas id="chG"></canvas></div></div>
+          <div class="plot" id="cEff"><div class="charthead"><span id="effTitle">Efficiency (%)</span><div class="legend" id="lgEff"></div></div><div class="canvasbox"><canvas id="chEff"></canvas></div></div>
+          <div class="plot" id="cSmith"><div class="charthead"><span id="smithTitle">Smith chart</span></div><div class="smithbox"><div class="canvasbox smith"><canvas id="chSmith"></canvas></div><div class="smithinfo" id="smithInfo"></div></div></div></div></div>
+        <div class="view scroll" id="bandsView" hidden><div id="swBands" class="bandsum"></div><p class="none">Run a sweep over an amateur band to see its best SWR, gain and efficiency here.</p></div>
+        <div class="view scroll" id="sourcesView" hidden><div class="two"><div id="srcRes"></div><div id="loadRes"></div></div><p class="none">One source without a balun and no loads: the readout above says it all.</p></div>
+        <div class="view scroll" id="calcsView" hidden><div class="tscroll">{{id:resTbl}}</div></div>
+        <div class="view" id="optView" hidden><div class="optgrid"><div class="plot"><div class="charthead" id="stepHead"><span title="Cost of the best design so far">Cost, lower is better</span><span class="sp"></span><span class="note" id="stepAt" role="status"></span><button type="button" id="stepPrev" title="Previous improvement" aria-label="Previous improvement" disabled>‹</button><button type="button" id="stepNext" title="Next improvement" aria-label="Next improvement" disabled>›</button><button type="button" class="qm" popovertarget="h-step">?</button></div><div class="canvasbox"><canvas id="chOpt"></canvas></div><input type="range" id="stepBar" min="1" max="1" value="1" aria-label="Step of the optimizer run to show" disabled></div>
+          <div class="pop" popover id="h-step"><p class="hint">Drag the slider, or drag in the graph, to go through the run. The 3D model, far field, readout, Smith chart ring and losses then show the best design up to that step, at the calculation frequency. ‹ and › jump to the previous and next improvement.</p><p class="hint">Your own model does not change until you press Apply. "Back to my model", or any edit, shows your model again.</p></div>
+          <div class="plot scroll"><span>Start and best, per frequency</span><div class="tscroll">{{id:optTbl}}</div></div></div></div>
+      </div>
+      <div class="foot" data-for="sweepView bandsView"><span id="swStatus" role="status"></span><div class="legend"><span><i class="bandkey"></i>Amateur bands (<span id="swRegionLab">IARU Region 1</span>)</span><span id="swPlan"></span></div></div>
+    </section>
+
+    <div class="split v" data-split="power" role="separator" aria-orientation="vertical" aria-label="Width of the power and losses pane" tabindex="0"></div>
+
+    <section class="pane" id="panePower" aria-label="Power and losses">
+      <header><h2>Power and losses</h2><button type="button" id="heatNote" title="Heat in the ferrite: show the table" hidden></button><button type="button" class="max" data-max="panePower" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
+      <div class="pbody"><div class="view scroll" id="powerView"><div class="two"><div id="effRes"></div><div id="heatRes"></div></div></div></div>
+    </section>
+    </div>
+  </section>
+</main>
+
+<footer id="statusbar">
+  <div class="status" id="status"></div>{{id:sharedNote}}<span class="sp"></span>
+  <button type="button" id="warnBtn" popovertarget="warnPop" hidden></button>
+  <div class="pop" popover id="warnPop"><h3>Warnings</h3>{{id:warnList}}</div>
+</footer>
+
+<div hidden><canvas id="edAz"></canvas><canvas id="edEl"></canvas><p id="edPolTxt"></p>{{id:edHouse}}{{id:addVar}}</div>
+
+<aside id="helpBox" hidden aria-label="Help"><header><b>Help</b><span class="sp"></span><a href="help.html" target="_blank" rel="noopener">Open in its own tab</a><button type="button" id="helpClose" aria-label="Close help">×</button></header><p class="hint">Written for the classic page: its Geometry, Calculate, Far field and Sweep tabs are the sections and panes you see here.</p><iframe title="Sommerwire help" id="helpFrame"></iframe></aside>
+
+<dialog id="aboutDlg"><form method="dialog"><div class="btns"><h2>About Sommerwire</h2><span class="sp"></span><button value="close">Close</button></div></form>
+  {{feedback}}
+  {{footer}}
+  <p><a href="index.html">Go to the classic page</a></p>
+</dialog>
+
+{{dialogs}}

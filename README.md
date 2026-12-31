@@ -78,13 +78,17 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   `R/4` means the same quarter wave in both), and light, dark or automatic colours. Both choices stay in your browser.
 - A complete **Help** tab: how to use everything, the physics behind each model, sources, validation, limitations
   and open questions.
+- **Workbench** (`workbench.html`, new): the same program laid out as a full-screen application for a wide monitor, with the
+  input on the left and all results on the right. Up to three designs, A, B and C, each with inputs of its own, are
+  compared in the same panes. It is built from `index.html` and `tools/workbench/` with
+  `node tools/make_workbench.js`; run that after changing either, or the engine.
 
 **Try it online:** <https://www.sommerwire.com>
 
 ## Running it
 
 Sommerwire is plain HTML and JavaScript with no build step and no dependencies. It loads its engine into Web
-Workers, so it must be served over HTTP rather than opened as a file:
+Workers, so it must be served over HTTP rather than opened as a file (`workbench.html` carries the engine inside and also opens from disk):
 
 ```bash
 python3 -m http.server 8000
