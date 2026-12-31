@@ -1,5 +1,5 @@
 /* ---------------- workbench: sections, panes, splitters, pop-ups ---------------- */
-const WB = { side: 'antenna', model: 'modelView', far: 'polarView', dock: 'sweepView', closed: { mesh: true }, sizes: {}, charts: { cSwr: true, cZ: true, cG: true, cEff: false, cSmith: true } };
+const WB = { side: 'antenna', model: 'modelView', far: 'polarView', dock: 'sweepView', closed: { mesh: true }, sizes: {}, shown: { cSwr: true, cZ: false, cG: false, cEff: true, cSmith: true } };
 try { const o = JSON.parse(localStorage.getItem('sw-workbench') || '{}'); Object.keys(WB).forEach(k => { if (typeof o[k] === typeof WB[k]) WB[k] = typeof WB[k] === 'object' ? Object.assign(WB[k], o[k]) : o[k]; }); } catch (e) { /* storage blocked */ }
 const saveWB = () => { try { localStorage.setItem('sw-workbench', JSON.stringify(WB)); } catch (e) { /* storage blocked */ } };
 const drawAll = () => { drawView(); drawPatterns(); drawSweep(); drawOpt(); };
@@ -31,7 +31,7 @@ $$('[data-tabs] button').forEach(b => b.onclick = () => showView(b.parentElement
 function showTab(name) { if (name === 'geometry') showSide('antenna'); else if (name === 'view') { showView('model', 'modelView'); maximize(null); } }
 
 function maximize(id) {
-  ['paneModel', 'paneFar', 'paneDock'].forEach(p => document.body.classList.toggle('max-' + p, p === id));
+  ['paneModel', 'paneFar', 'paneDock', 'panePower'].forEach(p => document.body.classList.toggle('max-' + p, p === id));
   $$('[data-max]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.max === id)));
   redraw();
 }
@@ -49,7 +49,8 @@ $$('.sec').forEach(s => {
 const SPLITS = {
   left: { std: () => Math.min(600, Math.max(430, innerWidth * 0.29)), lo: 380, hi: () => innerWidth - 74 - 620, el: () => $('#desk'), v: true, sign: 1, now: () => $('#left').offsetWidth },
   far: { std: () => $('#upper').clientWidth * 0.43, lo: 240, hi: () => $('#upper').clientWidth - 320, el: () => $('#upper'), v: true, sign: -1, now: () => $('#paneFar').offsetWidth },
-  dock: { std: () => $('#right').clientHeight * 0.38, lo: 120, hi: () => $('#right').clientHeight - 330, el: () => $('#right'), v: false, sign: -1, now: () => $('#paneDock').offsetHeight }
+  dock: { std: () => $('#right').clientHeight * 0.38, lo: 120, hi: () => $('#right').clientHeight - 330, el: () => $('#right'), v: false, sign: -1, now: () => $('#lower').offsetHeight },
+  power: { std: () => $('#lower').clientWidth * 0.36, lo: 240, hi: () => $('#lower').clientWidth - 340, el: () => $('#lower'), v: true, sign: -1, now: () => $('#panePower').offsetWidth }
 };
 function sizeSplit(k) { const s = SPLITS[k], x = WB.sizes[k] || s.std(); s.el().style.setProperty('--' + k, Math.round(Math.max(s.lo, Math.min(s.hi(), x))) + 'px'); }
 const sizeAll = () => { Object.keys(SPLITS).forEach(sizeSplit); redraw(); };
@@ -99,9 +100,16 @@ $('#runSweep2').onclick = () => $('#swRun').click();
 new MutationObserver(() => { $('#runSweep2').textContent = $('#swRun').textContent; $('#runNote').textContent = $('#swStatus').textContent; })
   .observe($('#swRun').closest('.sec-b'), { childList: true, subtree: true, characterData: true });
 $$('[data-chart]').forEach(c => {
-  const show = () => { c.checked = WB.charts[c.dataset.chart]; $('#' + c.dataset.chart).hidden = !c.checked; };
-  c.onchange = () => { WB.charts[c.dataset.chart] = c.checked; show(); saveWB(); redraw(); }; show();
+  const show = () => { c.checked = WB.shown[c.dataset.chart]; $('#' + c.dataset.chart).hidden = !c.checked; };
+  c.onchange = () => { WB.shown[c.dataset.chart] = c.checked; show(); saveWB(); redraw(); }; show();
 });
+
+// a core that gets too hot is said in the head of the pane, as its table may be below the fold
+new MutationObserver(() => {
+  const m = $('#heatRes .hstat.bad, #heatRes .hstat.warn'), b = $('#heatNote');
+  b.hidden = !m; b.innerHTML = m ? m.outerHTML : '';
+}).observe($('#heatRes'), { childList: true });
+$('#heatNote').onclick = () => $('#heatRes').scrollIntoView({ block: 'start' });
 
 /* warnings of the last calculation: the first one in the status line, all of them on a click */
 new MutationObserver(() => {

@@ -1,5 +1,5 @@
 /* The page itself never scrolls: bar, desk (rail | input | results) and status line fill the window; long lists scroll
-   inside their own pane. Sizes that can be dragged: --left, --far, --dock (set by workbench.js). */
+   inside their own pane. Sizes that can be dragged: --left, --far, --dock, --power (set by workbench.js). */
 html, body.wb { height: 100%; margin: 0; }
 body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; min-width: 1100px; min-height: 560px; font-size: 13px; line-height: 1.4; }
 .wb button, .wb select { padding: 3px 9px; border-radius: 5px; white-space: nowrap; }
@@ -91,6 +91,10 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #right .bandrow { display: flex; overflow-x: auto; scrollbar-width: thin; grid-row: 1; } #right .bandstrip { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; }
 #right .bandchip { flex: 1 0 232px; max-width: 300px; } #right .bandstrip > select { grid-column: 3; grid-row: 1; }
 #upper { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--far, 42%); min-height: 0; }
+#lower { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--power, 36%); min-height: 0; }
+.pane > header h2 { font: 500 13px/1.4 var(--f-body); margin: 0; padding: 5px 9px 6px; }
+#powerView #effRes > h3 { display: none; } #heatNote { border: 0; background: none; padding: 0; }
+#powerView table.eff td:first-child { min-width: 12em; font-size: 12px; } #powerView table.eff :is(td, th) { padding: 3px 7px; } #powerView table.eff td:last-child { min-width: 44px; width: 18%; }
 .pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; container-type: inline-size; }
 .pane > header { display: flex; align-items: center; gap: 4px 10px; padding: 3px 5px 3px 4px; border-bottom: 1px solid var(--line); min-width: 0; flex-wrap: wrap; }
 .ptabs { display: flex; min-width: 0; } .ptabs button { border: 0; background: none; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; border-radius: 0; padding: 4px 9px; }
@@ -120,7 +124,8 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 @container (max-width: 440px) { #polSel { width: 8.5em; } }
 #anglePop { width: 330px; } #anglePop .fg { grid-template-columns: 1.6fr 1fr; } #anglePop .fld input { width: 100% !important; }
 .plot { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; } .plot > span, .charthead > span:first-child { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
-.plot .charthead { flex: none; gap: 0 10px; } .plot .legend { font-size: 11.5px; gap: 0 10px; }
+.plot .charthead { flex: none; gap: 0 10px; } .charthead > span:first-child { max-width: 100%; }
+#paneDock .ptools { flex: 1 1 0; min-width: 210px; flex-wrap: nowrap; justify-content: flex-end; } .ptools .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .plot .legend { font-size: 11.5px; gap: 0 10px; }
 .view > .charts, .optgrid { flex: 1; min-height: 0; padding: 6px 8px 0; display: grid; gap: 10px; } .optgrid { padding-bottom: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } .plot.scroll { overflow: auto; } .plot.scroll .tscroll { flex: none; }
 .charts { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .wb.max-paneDock .charts { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); grid-auto-rows: minmax(0, 1fr); }
@@ -144,8 +149,8 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 
 /* one pane over the whole results side */
 .wb.max-paneModel #upper, .wb.max-paneFar #upper { grid-row: 3 / -1; grid-template-columns: minmax(0, 1fr); }
-.wb.max-paneModel :is(#paneFar, #paneDock, #right .split), .wb.max-paneFar :is(#paneModel, #paneDock, #right .split), .wb.max-paneDock :is(#upper, #right .split) { display: none; }
-.wb.max-paneDock #paneDock { grid-row: 3 / -1; }
+.wb.max-paneModel :is(#paneFar, #lower, #right .split), .wb.max-paneFar :is(#paneModel, #lower, #right .split), .wb.max-paneDock :is(#upper, #panePower, #right .split), .wb.max-panePower :is(#upper, #paneDock, #right .split) { display: none; }
+.wb:is(.max-paneDock, .max-panePower) #lower { grid-row: 3 / -1; grid-template-columns: minmax(0, 1fr); }
 
 /* ---- pop-ups ---- */
 .qm { width: 19px; height: 19px; padding: 0 !important; border-radius: 50% !important; font-size: 11.5px !important; font-weight: 600; color: var(--muted); line-height: 1; flex: none; }
