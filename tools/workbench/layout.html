@@ -69,7 +69,7 @@
     <div class="side" data-sidebox="ground" hidden>
       <section class="sec" data-sec="ground"><header><button type="button" class="sec-t">Ground</button><button type="button" class="qm" popovertarget="h-gnd">?</button></header>
         <div class="pop" popover id="h-gnd">{{hint:With Real ground, the impedance is solved}}</div>
-        <div class="sec-b"><div class="fg">{{fld:cGround}}<div class="slide">{{fld:cHeight}}<input type="range" id="slHeight" aria-label="Add height"></div>{{fld:cSoil}}{{fld:cSig}}<div class="slide">{{fld:cEps}}<input type="range" id="slEps" min="1" max="81" step="1" aria-label="Ground εr"></div>{{fld:cNf}}</div></div></section>
+        <div class="sec-b"><div class="fg">{{fld:cGround}}<div class="slide">{{fld:cHeight}}<input type="range" id="slHeight" aria-label="Add height"></div>{{fld:cSoil}}<div class="slide">{{fld:cEps}}<input type="range" id="slEps" min="1" max="81" step="1" aria-label="Ground εr"></div><div class="slide">{{fld:cSig}}<input type="range" id="slSig" min="-1" max="3.7" step="0.02" aria-label="Conductivity" title="Each step to the right multiplies the conductivity: 0.1 to 5000 mS/m"></div>{{fld:cNf}}</div></div></section>
       <section class="sec" data-sec="houses"><header><button type="button" class="sec-t">Buildings</button><button type="button" class="qm" popovertarget="h-obj">?</button><span class="sp"></span>{{id:addHouse}}</header>
         <div class="pop" popover id="h-obj">{{hint:A house beside the antenna.}}</div>
         <div class="sec-b cards"><p class="none">No buildings.</p>{{id:objTbl}}</div></section>

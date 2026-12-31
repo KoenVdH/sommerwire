@@ -269,13 +269,16 @@ $('#stepNext').onclick = () => { const p = S.opt.steps.find(x => x.at > +$('#ste
 /* sliders for the ground: the results follow while they move, and letting go counts as the edit */
 function slidesSync() {
   if (S.sliding) return;
-  const g = S.model.ground, h = +g.height || 0, half = Math.min(80, 150 / (S.calcFreq || 14)), top = Math.ceil(U.out(Math.max(30, half, 1.5 * h)) / 10) * 10, s = $('#slHeight'), e = $('#slEps');
+  const g = S.model.ground, h = +g.height || 0, half = Math.min(80, 150 / (S.calcFreq || 14)), top = Math.ceil(U.out(Math.max(30, half, 1.5 * h)) / 10) * 10, s = $('#slHeight'), e = $('#slEps'), c = $('#slSig');
   s.min = Math.min(0, Math.floor(U.out(h))); s.max = top; s.step = U.ft ? 0.5 : 0.1; s.value = U.out(h); s.disabled = $('#cHeight').disabled;
-  e.value = g.eps; e.disabled = $('#cEps').disabled;
+  e.value = g.eps; e.disabled = c.disabled = $('#cEps').disabled;
+  c.value = Math.log10(Math.max(0.1, g.sigma * 1000)); c.setAttribute('aria-valuetext', $('#cSig').value + ' mS/m');
 }
-[['#slHeight', '#cHeight', v => { S.model.ground.height = U.num(v) || 0; }], ['#slEps', '#cEps', v => { S.model.ground.eps = +v; $('#cSoil').value = String(soilIndex(S.model.ground)); }]].forEach(([sl, fld, put]) => {
+[['#slHeight', '#cHeight', v => { S.model.ground.height = U.num(v) || 0; }], ['#slEps', '#cEps', v => { S.model.ground.eps = +v; $('#cSoil').value = String(soilIndex(S.model.ground)); }],
+  // the conductivity of soils spans decades: its slider holds the logarithm of mS/m, rounded to two figures
+  ['#slSig', '#cSig', v => { S.model.ground.sigma = +v / 1000; $('#cSoil').value = String(soilIndex(S.model.ground)); }, x => +(10 ** x).toPrecision(2)]].forEach(([sl, fld, put, of = x => x]) => {
   $(sl).oninput = e => {
-    S.sliding = true; $(fld).value = e.target.value; put(e.target.value);
+    S.sliding = true; const v = of(e.target.value); $(fld).value = v; put(v); if (sl === '#slSig') e.target.setAttribute('aria-valuetext', v + ' mS/m');
     stepsEnd(); invalidateSweep(); staleBands(); S.dirty = true; clearTimeout(calcTimer); drawView();
     if ($('#autoCalc').checked) calculate({ live: true });
   };
