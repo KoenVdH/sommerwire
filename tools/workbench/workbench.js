@@ -88,7 +88,11 @@ $$('.two').forEach(t => t.addEventListener('click', e => { const h = e.target.cl
 $('#h-goal').insertAdjacentHTML('beforeend', '<ul class="hint">' + $$('#goalTbl tbody tr').map(r => '<li><b>' + r.cells[0].textContent + '</b>: ' + r.cells[3].textContent + '</li>').join('') + '</ul>');
 new MutationObserver(() => { $('#viewLegend').title = [...$('#viewLegend').children].map(x => x.textContent).join(' · '); }).observe($('#viewLegend'), { childList: true });
 
-new MutationObserver(() => $$('#patFig tbody tr').forEach(r => { if (r.cells.length && r.title !== r.lastElementChild.textContent) r.title = r.lastElementChild.textContent; })).observe($('#patFig'), { childList: true, subtree: true });
+// the gain table: a row explains itself when pointed at, with the azimuth that a narrow pane leaves out
+new MutationObserver(() => {
+  $$('#patFig tbody tr').forEach(r => { const c = [...r.cells].map(x => x.textContent); if (c.length < 5) return; const t = 'Azimuth: ' + c[2] + '. ' + c[4]; if (r.title !== t) r.title = t; });
+  $('.elcol').classList.toggle('half', !!(S.last && S.last.ground > 0)); redraw();
+}).observe($('#patFig'), { childList: true, subtree: true });
 
 /* sweep: a second Run button and the status beside the charts, and which charts are shown */
 $('#runSweep2').onclick = () => $('#swRun').click();

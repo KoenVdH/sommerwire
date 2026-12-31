@@ -381,7 +381,15 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #edHint { display: none; } #modelView .foot { height: 24px; overflow: hidden; } #modelView .legend { flex-wrap: nowrap; white-space: nowrap; }
 .polars { flex: 1; min-height: 0; display: grid; gap: 6px; padding: 6px 8px 0; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
 #polarView { container-type: size; }
-@container (min-aspect-ratio: 1/1) { .polars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-aspect-ratio: 1/1) { .polars { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); } }
+/* over ground the elevation plot is half a circle: the gain table takes the room below it */
+.elcol { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; container-type: inline-size; }
+.elcol > .plot { flex: 1 1 50%; min-height: 110px; } .elcol.half > .plot { flex: 0 1 calc(56cqw + 20px); }
+.angles { flex: 0 1 auto; min-height: 70px; overflow: auto; } .wb .angles :is(td, th) { font-size: 11.5px; } .wb .angles th { position: sticky; top: 0; }
+@container (max-width: 370px) { .angles #patFig :is(td, th):nth-child(3) { display: none; } }
+@container (max-width: 230px) { .wb .angles #patFig :is(td, th) { padding: 2px 3px; font-size: 11px; } }
+@container (max-width: 440px) { #polSel { width: 8.5em; } }
+#anglePop { width: 330px; } #anglePop .fg { grid-template-columns: 1.6fr 1fr; } #anglePop .fld input { width: 100% !important; }
 .plot { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; } .plot > span, .charthead > span:first-child { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .plot .charthead { flex: none; gap: 0 10px; } .plot .legend { font-size: 11.5px; gap: 0 10px; }
 .view > .charts, .optgrid { flex: 1; min-height: 0; padding: 6px 8px 0; display: grid; gap: 10px; } .optgrid { padding-bottom: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } .plot.scroll { overflow: auto; } .plot.scroll .tscroll { flex: none; }
@@ -396,7 +404,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 .two .hint:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
 #bandsView:not(:has(table)) > .none, #sourcesView:not(:has(table)) > .none { display: block; }
 .wb table.results td { padding: 3px 9px; }
-.wb #patFig :is(td, th) { padding: 3px 7px; } /* what each figure means: on hover, or beside it when the pane is large */
+.wb #patFig :is(td, th) { padding: 2px 6px; } /* what each figure means: on hover, or beside it when the pane is large */
 .wb #patFig td:last-child { font-size: 12px; } .wb:not(.max-paneFar) #patFig :is(td, th):last-child { display: none; } .wb:not(.max-paneFar) #patFig tr[title] { cursor: help; }
 
 /* the selected wire, over the model */
@@ -622,20 +630,19 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
       <div class="split v" data-split="far" role="separator" aria-orientation="vertical" aria-label="Width of the far-field pane" tabindex="0"></div>
 
       <section class="pane" id="paneFar" aria-label="Far field">
-        <header><div class="ptabs" role="tablist" data-tabs="far"><button type="button" role="tab" data-view="polarView">Far field</button><button type="button" role="tab" data-view="anglesView">Gain at angles</button></div>
-          <div class="ptools" data-for="polarView"><select id="polSel" aria-label="Polarization shown"><option value="tot">Total field</option><option value="h">Horizontal</option><option value="v">Vertical</option><option value="hv">Horizontal + vertical</option></select><button type="button" id="holdBtn" title="Hold for comparison: keeps this pattern in view, dashed">Hold</button><button type="button" id="dropHold" class="ghost" hidden>Clear held</button><button type="button" class="qm" popovertarget="h-pol">?</button></div>
-          <div class="ptools" data-for="anglesView"><button type="button" class="qm" popovertarget="h-ang">?</button></div>
+        <header><div class="ptabs" role="tablist" data-tabs="far"><button type="button" role="tab" data-view="polarView">Far field</button></div>
+          <div class="ptools" data-for="polarView"><select id="polSel" aria-label="Polarization shown"><option value="tot">Total field</option><option value="h">Horizontal</option><option value="v">Vertical</option><option value="hv">Horizontal + vertical</option></select><button type="button" id="holdBtn" title="Hold for comparison: keeps this pattern in view, dashed">Hold</button><button type="button" id="dropHold" class="ghost" hidden>Clear held</button><button type="button" popovertarget="anglePop" title="The elevations and the window of the gain table">Angles ▾</button><button type="button" class="qm" popovertarget="h-pol">?</button></div>
           <button type="button" class="max" data-max="paneFar" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
-        <div class="pop" popover id="h-pol"><p class="hint">Scale: dB relative to the maximum, rings at −3, −6, −10, −20 and −30 dB. Azimuth 0° is the +X axis, counter-clockwise, matching the top view.</p></div>
-        <div class="pop" popover id="h-ang"><p class="hint">Point at a row to read what the figure means, or enlarge the pane to see it beside each one.</p><p class="hint">Mean gains are the radiated power averaged over the window and divided by its solid angle, as an isotropic antenna would have it (dBi). Your window needs both elevations; leave the azimuths empty for all round, or give them counter-clockwise (−30 to 30 is ±30° around the +X axis). Changing it recalculates; the gains at single elevations come from the elevation plot without recalculating.</p></div>
+        <div class="pop" popover id="h-pol"><p class="hint">Scale: dB relative to the maximum, rings at −3, −6, −10, −20 and −30 dB. Azimuth 0° is the +X axis, counter-clockwise, matching the top view.</p>
+          <p class="hint"><b>Gain at angles.</b> Point at a row of the table to read what the figure means, or enlarge the pane to see it beside each one. Angles ▾ sets the elevations and your window.</p><p class="hint">Mean gains are the radiated power averaged over the window and divided by its solid angle, as an isotropic antenna would have it (dBi). Your window needs both elevations; leave the azimuths empty for all round, or give them counter-clockwise (−30 to 30 is ±30° around the +X axis). Changing it recalculates; the gains at single elevations come from the elevation plot without recalculating.</p><p class="hint" id="patPol"></p></div>
+        <div class="pop" popover id="anglePop"><h3>Gain at angles</h3><label class="fld"><span>Gain at elevations (°)</span><input id="toAt" spellcheck="false" autocomplete="off" title="One or more elevations, separated by commas: the gain at each, toward the azimuth of maximum gain"></label>
+          <div class="fg"><label class="fld"><span>Your window: elevation from (°)</span><input id="toE1" inputmode="decimal" style="width:5em"></label><label class="fld"><span>to (°)</span><input id="toE2" inputmode="decimal" style="width:5em"></label><label class="fld"><span>Azimuth from (°)</span><input id="toA1" inputmode="decimal" style="width:5em" title="Leave empty for all round"></label><label class="fld"><span>to (°)</span><input id="toA2" inputmode="decimal" style="width:5em" title="Leave empty for all round; counter-clockwise from the first"></label></div></div>
         <div class="pbody">
           <div class="view" id="polarView"><div class="polars">
             <div class="plot"><span id="azTitle">Azimuth</span><div class="canvasbox"><canvas id="azPlot"></canvas></div></div>
-            <div class="plot"><span id="elTitle">Elevation</span><div class="canvasbox"><canvas id="elPlot"></canvas></div></div></div>
+            <div class="elcol"><div class="plot"><span id="elTitle">Elevation</span><div class="canvasbox"><canvas id="elPlot"></canvas></div></div>
+              <div class="angles tscroll"><table class="results" id="patFig"></table></div></div></div>
             <div class="foot"><div class="legend" id="patLegend"></div></div></div>
-          <div class="view scroll" id="anglesView" hidden>
-            <div class="row"><label class="fld"><span>Gain at elevations (°)</span><input id="toAt" spellcheck="false" autocomplete="off" title="One or more elevations, separated by commas: the gain at each, toward the azimuth of maximum gain"></label><label class="fld"><span>Your window: elevation from (°)</span><input id="toE1" inputmode="decimal" style="width:5em"></label><label class="fld"><span>to (°)</span><input id="toE2" inputmode="decimal" style="width:5em"></label><label class="fld"><span>Azimuth from (°)</span><input id="toA1" inputmode="decimal" style="width:5em" title="Leave empty for all round"></label><label class="fld"><span>to (°)</span><input id="toA2" inputmode="decimal" style="width:5em" title="Leave empty for all round; counter-clockwise from the first"></label></div>
-            <div class="tscroll"><table class="results" id="patFig"></table></div><p class="hint" id="patPol"></p></div>
         </div>
       </section>
     </div>
@@ -7779,7 +7786,11 @@ $$('.two').forEach(t => t.addEventListener('click', e => { const h = e.target.cl
 $('#h-goal').insertAdjacentHTML('beforeend', '<ul class="hint">' + $$('#goalTbl tbody tr').map(r => '<li><b>' + r.cells[0].textContent + '</b>: ' + r.cells[3].textContent + '</li>').join('') + '</ul>');
 new MutationObserver(() => { $('#viewLegend').title = [...$('#viewLegend').children].map(x => x.textContent).join(' · '); }).observe($('#viewLegend'), { childList: true });
 
-new MutationObserver(() => $$('#patFig tbody tr').forEach(r => { if (r.cells.length && r.title !== r.lastElementChild.textContent) r.title = r.lastElementChild.textContent; })).observe($('#patFig'), { childList: true, subtree: true });
+// the gain table: a row explains itself when pointed at, with the azimuth that a narrow pane leaves out
+new MutationObserver(() => {
+  $$('#patFig tbody tr').forEach(r => { const c = [...r.cells].map(x => x.textContent); if (c.length < 5) return; const t = 'Azimuth: ' + c[2] + '. ' + c[4]; if (r.title !== t) r.title = t; });
+  $('.elcol').classList.toggle('half', !!(S.last && S.last.ground > 0)); redraw();
+}).observe($('#patFig'), { childList: true, subtree: true });
 
 /* sweep: a second Run button and the status beside the charts, and which charts are shown */
 $('#runSweep2').onclick = () => $('#swRun').click();

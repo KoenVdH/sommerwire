@@ -110,7 +110,15 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #edHint { display: none; } #modelView .foot { height: 24px; overflow: hidden; } #modelView .legend { flex-wrap: nowrap; white-space: nowrap; }
 .polars { flex: 1; min-height: 0; display: grid; gap: 6px; padding: 6px 8px 0; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
 #polarView { container-type: size; }
-@container (min-aspect-ratio: 1/1) { .polars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-aspect-ratio: 1/1) { .polars { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); } }
+/* over ground the elevation plot is half a circle: the gain table takes the room below it */
+.elcol { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; container-type: inline-size; }
+.elcol > .plot { flex: 1 1 50%; min-height: 110px; } .elcol.half > .plot { flex: 0 1 calc(56cqw + 20px); }
+.angles { flex: 0 1 auto; min-height: 70px; overflow: auto; } .wb .angles :is(td, th) { font-size: 11.5px; } .wb .angles th { position: sticky; top: 0; }
+@container (max-width: 370px) { .angles #patFig :is(td, th):nth-child(3) { display: none; } }
+@container (max-width: 230px) { .wb .angles #patFig :is(td, th) { padding: 2px 3px; font-size: 11px; } }
+@container (max-width: 440px) { #polSel { width: 8.5em; } }
+#anglePop { width: 330px; } #anglePop .fg { grid-template-columns: 1.6fr 1fr; } #anglePop .fld input { width: 100% !important; }
 .plot { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; } .plot > span, .charthead > span:first-child { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .plot .charthead { flex: none; gap: 0 10px; } .plot .legend { font-size: 11.5px; gap: 0 10px; }
 .view > .charts, .optgrid { flex: 1; min-height: 0; padding: 6px 8px 0; display: grid; gap: 10px; } .optgrid { padding-bottom: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } .plot.scroll { overflow: auto; } .plot.scroll .tscroll { flex: none; }
@@ -125,7 +133,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 .two .hint:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
 #bandsView:not(:has(table)) > .none, #sourcesView:not(:has(table)) > .none { display: block; }
 .wb table.results td { padding: 3px 9px; }
-.wb #patFig :is(td, th) { padding: 3px 7px; } /* what each figure means: on hover, or beside it when the pane is large */
+.wb #patFig :is(td, th) { padding: 2px 6px; } /* what each figure means: on hover, or beside it when the pane is large */
 .wb #patFig td:last-child { font-size: 12px; } .wb:not(.max-paneFar) #patFig :is(td, th):last-child { display: none; } .wb:not(.max-paneFar) #patFig tr[title] { cursor: help; }
 
 /* the selected wire, over the model */

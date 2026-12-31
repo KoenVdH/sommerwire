@@ -158,20 +158,19 @@
       <div class="split v" data-split="far" role="separator" aria-orientation="vertical" aria-label="Width of the far-field pane" tabindex="0"></div>
 
       <section class="pane" id="paneFar" aria-label="Far field">
-        <header><div class="ptabs" role="tablist" data-tabs="far"><button type="button" role="tab" data-view="polarView">Far field</button><button type="button" role="tab" data-view="anglesView">Gain at angles</button></div>
-          <div class="ptools" data-for="polarView">{{id:polSel}}<button type="button" id="holdBtn" title="Hold for comparison: keeps this pattern in view, dashed">Hold</button><button type="button" id="dropHold" class="ghost" hidden>Clear held</button><button type="button" class="qm" popovertarget="h-pol">?</button></div>
-          <div class="ptools" data-for="anglesView"><button type="button" class="qm" popovertarget="h-ang">?</button></div>
+        <header><div class="ptabs" role="tablist" data-tabs="far"><button type="button" role="tab" data-view="polarView">Far field</button></div>
+          <div class="ptools" data-for="polarView">{{id:polSel}}<button type="button" id="holdBtn" title="Hold for comparison: keeps this pattern in view, dashed">Hold</button><button type="button" id="dropHold" class="ghost" hidden>Clear held</button><button type="button" popovertarget="anglePop" title="The elevations and the window of the gain table">Angles ▾</button><button type="button" class="qm" popovertarget="h-pol">?</button></div>
           <button type="button" class="max" data-max="paneFar" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
-        <div class="pop" popover id="h-pol">{{hint:Scale: dB relative to the maximum}}</div>
-        <div class="pop" popover id="h-ang"><p class="hint">Point at a row to read what the figure means, or enlarge the pane to see it beside each one.</p>{{hint:Mean gains are the radiated power}}</div>
+        <div class="pop" popover id="h-pol">{{hint:Scale: dB relative to the maximum}}
+          <p class="hint"><b>Gain at angles.</b> Point at a row of the table to read what the figure means, or enlarge the pane to see it beside each one. Angles ▾ sets the elevations and your window.</p>{{hint:Mean gains are the radiated power}}{{id:patPol}}</div>
+        <div class="pop" popover id="anglePop"><h3>Gain at angles</h3>{{fld:toAt}}
+          <div class="fg">{{fld:toE1}}{{fld:toE2}}{{fld:toA1}}{{fld:toA2}}</div></div>
         <div class="pbody">
           <div class="view" id="polarView"><div class="polars">
             <div class="plot"><span id="azTitle">Azimuth</span><div class="canvasbox"><canvas id="azPlot"></canvas></div></div>
-            <div class="plot"><span id="elTitle">Elevation</span><div class="canvasbox"><canvas id="elPlot"></canvas></div></div></div>
+            <div class="elcol"><div class="plot"><span id="elTitle">Elevation</span><div class="canvasbox"><canvas id="elPlot"></canvas></div></div>
+              <div class="angles tscroll">{{id:patFig}}</div></div></div>
             <div class="foot"><div class="legend" id="patLegend"></div></div></div>
-          <div class="view scroll" id="anglesView" hidden>
-            <div class="row">{{fld:toAt}}{{fld:toE1}}{{fld:toE2}}{{fld:toA1}}{{fld:toA2}}</div>
-            <div class="tscroll">{{id:patFig}}</div>{{id:patPol}}</div>
         </div>
       </section>
     </div>
