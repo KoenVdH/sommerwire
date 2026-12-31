@@ -91,12 +91,14 @@
       <header><button type="button" class="sec-t" id="optToggle" aria-expanded="false">Optimize</button><button type="button" class="qm" popovertarget="h-var">?</button><span class="note" id="optCount"></span><span class="sp"></span>{{id:optStart}}{{id:optStop}}{{id:optApply}}</header>
       <div class="pop" popover id="h-var"><p class="hint">Click a ring in the tables above to let the optimizer change that value; click it again to leave it out. Rings are on parameters, on the coordinates of a wire end and on the values of a load. The ring at a wire's number holds its length and its position as a whole.</p>
         <p class="hint">Moving a wire end also moves every wire end touching it, so connections stay intact. "Length, centre fixed" suits Yagi and dipole elements; "Length, begin fixed" suits legs and radials that start at the feed point. One parameter can lengthen both halves of an element or scale a whole array, so fewer variables are needed and symmetry is kept.</p>
-        <h3>Goals</h3>{{hint:Weight 0 switches a goal off.}}<div id="h-goal"></div></div>
+        <h3>Goals</h3>{{hint:Weight 0 switches a goal off.}}<div id="h-goal"></div>
+        <h3>Bands</h3><p class="hint">Ticking a band adds one frequency in it to the list: the current one if it lies in that band, else the one the band strip uses, else its usual frequency. The design is then judged on all listed frequencies together. For a good match over a whole band, type its edges as well, such as 14.0, 14.35.</p></div>
       <div id="optBody">
         <div class="tscroll">{{id:varTbl}}</div><p class="hint" id="varEmpty">Nothing chosen yet: click a ring ◯ in the tables above, or use a button below.</p>
         <div class="btns">{{id:addVarPars}}{{id:addVarLens}}<button type="button" id="varClear">Clear</button></div>
         <div class="tscroll">{{id:goalTbl}}</div>
         <div class="fg">{{fld:oFreqs}}{{fld:oMax}}</div>
+        <div id="optBands" role="group" aria-label="Bands to optimize for"></div>
       </div>
       {{id:optStatus}}
       <div class="pop" popover id="wirePop"><h3 id="wirePopT"></h3><div id="wirePopB"></div></div>

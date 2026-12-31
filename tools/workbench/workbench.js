@@ -158,6 +158,24 @@ document.addEventListener('click', e => {
 });
 function showOpt() { document.body.classList.toggle('pick', WB.opt); $('#optToggle').setAttribute('aria-expanded', String(WB.opt)); }
 $('#optToggle').onclick = () => { WB.opt = !WB.opt; showOpt(); saveWB(); }; showOpt();
+/* bands to optimize for: a box is ticked when the list of frequencies has one in that band */
+const optFreqs = () => $('#oFreqs').value.split(/[\s,;]+/).map(Number).filter(x => x > 0);
+const inBand = ([lo, hi]) => f => f >= lo - 1e-9 && f <= hi + 1e-9;
+const usualF = b => WMStart.BANDS.map(x => x[1]).find(inBand(b));
+const optBandList = () => bandsFor().filter(b => usualF(b));
+function showOptBands() {
+  const fl = optFreqs();
+  $('#oFreqs').placeholder = 'current frequency';
+  $('#optBands').innerHTML = optBandList().map(b => '<label class="ck"><input type="checkbox" value="' + b[2] + '"' + (fl.some(inBand(b)) ? ' checked' : '') + '>' + b[2] + '</label>').join('');
+}
+$('#optBands').onchange = e => {
+  const v = e.target.value, b = optBandList().find(x => x[2] === v), is = inBand(b), fl = optFreqs().filter(f => !is(f));
+  if (e.target.checked) fl.push([+S.calcFreq].concat(S.model.bands).find(is) || usualF(b));
+  $('#oFreqs').value = fl.sort((x, y) => x - y).join(', '); showOptBands();
+  $('#optBands input[value="' + v + '"]').focus();
+};
+$('#oFreqs').addEventListener('input', showOptBands); $('#swRegion').addEventListener('change', showOptBands);
+$('#optStart').addEventListener('click', showOptBands); showOptBands();
 $('#varClear').onclick = () => { S.opt.vars = []; renderVars(); showPicks(); };
 $('#optStart').addEventListener('click', () => { if (!WB.opt) { WB.opt = true; showOpt(); saveWB(); } if (S.opt.vars.length) showView('dock', 'optView'); });
 

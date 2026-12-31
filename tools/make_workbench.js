@@ -73,6 +73,8 @@ function build() {
   swap("showTab(shared ? 'view' : tab && $('[data-panel=\"' + tab + '\"]') ? tab : 'view');", "startWorkbench(!!shared);");
   // turning by itself is off here until it is chosen: the model stays in view while you work elsewhere on the screen
   swap("cb.checked = saved === null ? !reduce : saved === '1';", "cb.checked = saved === '1' && !reduce;");
+  // a new model sets the optimizer's frequency: its band boxes follow
+  swap("$('#oFreqs').value = S.calcFreq; renderVars();", "$('#oFreqs').value = S.calcFreq; $('#oFreqs').dispatchEvent(new Event('input')); renderVars();");
   app = app.split("'sw-spin'").join("'sw-wb-spin'");
 
   const src = f => { const t = read(f); if (/<\/script/i.test(t)) fail(f + ' contains </script'); return t.trimEnd(); };

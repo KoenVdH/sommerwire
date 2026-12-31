@@ -351,7 +351,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #optStatus { padding: 0 12px 7px; flex: none; } .wb:not(.pick) #optStatus { display: none; }
 #varTbl :is(td, th):is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
 #left #varTbl td.n { width: auto; color: var(--ink); font-family: var(--f-body); font-size: 12.5px; white-space: nowrap; } #left #varTbl :is(td.now, td.best) { padding: 3px 5px; font-size: 12.5px; }
-#left #goalTbl td { height: 24px; } #left #goalTbl td input { padding: 2px 5px; }
+#optBands { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 12.5px; } #left #goalTbl td { height: 24px; } #left #goalTbl td input { padding: 2px 5px; }
 .pk { display: none; } #left td.picked { background: color-mix(in srgb, var(--trace2) 16%, transparent); }
 .pick #left td:has(> .pk) { position: relative; } .pick #left td:has(> .pk) > input { padding-left: 19px; }
 .wb.pick .pk { display: block; position: absolute; left: 4px; top: 50%; width: 12px; height: 12px; margin-top: -6px; padding: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--panel); opacity: 0.75; }
@@ -580,7 +580,8 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
       <header><button type="button" class="sec-t" id="optToggle" aria-expanded="false">Optimize</button><button type="button" class="qm" popovertarget="h-var">?</button><span class="note" id="optCount"></span><span class="sp"></span><button type="button" class="primary" id="optStart">Start</button><button type="button" id="optStop" disabled>Stop</button><button type="button" id="optApply" disabled>Apply best to model</button></header>
       <div class="pop" popover id="h-var"><p class="hint">Click a ring in the tables above to let the optimizer change that value; click it again to leave it out. Rings are on parameters, on the coordinates of a wire end and on the values of a load. The ring at a wire's number holds its length and its position as a whole.</p>
         <p class="hint">Moving a wire end also moves every wire end touching it, so connections stay intact. "Length, centre fixed" suits Yagi and dipole elements; "Length, begin fixed" suits legs and radials that start at the feed point. One parameter can lengthen both halves of an element or scale a whole array, so fewer variables are needed and symmetry is kept.</p>
-        <h3>Goals</h3><p class="hint">Weight 0 switches a goal off. Gain, F/B and Elevation need a far-field search at every step, so each step takes longer. Results are averaged over the listed frequencies.</p><div id="h-goal"></div></div>
+        <h3>Goals</h3><p class="hint">Weight 0 switches a goal off. Gain, F/B and Elevation need a far-field search at every step, so each step takes longer. Results are averaged over the listed frequencies.</p><div id="h-goal"></div>
+        <h3>Bands</h3><p class="hint">Ticking a band adds one frequency in it to the list: the current one if it lies in that band, else the one the band strip uses, else its usual frequency. The design is then judged on all listed frequencies together. For a good match over a whole band, type its edges as well, such as 14.0, 14.35.</p></div>
       <div id="optBody">
         <div class="tscroll"><table id="varTbl"><thead><tr><th>#</th><th>Change</th><th>Item</th><th>Axis / value</th><th>Now</th><th>Min</th><th>Max</th><th>Best</th><th></th></tr></thead><tbody></tbody></table></div><p class="hint" id="varEmpty">Nothing chosen yet: click a ring ◯ in the tables above, or use a button below.</p>
         <div class="btns"><button type="button" id="addVarPars">Add all parameters</button><button type="button" id="addVarLens">Add all wire lengths</button><button type="button" id="varClear">Clear</button></div>
@@ -592,6 +593,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
         <tr><td class="g">Elevation</td><td><input id="gElW" value="0" inputmode="decimal"></td><td><input id="gElT" value="15" inputmode="decimal"></td><td class="d">Pulls the main lobe toward the target angle (°)</td></tr>
       </tbody></table></div>
         <div class="fg"><label class="fld"><span>Frequencies (MHz, comma separated)</span><input id="oFreqs" class="wide"></label><label class="fld"><span>Max. steps</span><input id="oMax" inputmode="numeric" value="300"></label></div>
+        <div id="optBands" role="group" aria-label="Bands to optimize for"></div>
       </div>
       <div class="status" id="optStatus">Set variables and goals, then press Start.</div>
       <div class="pop" popover id="wirePop"><h3 id="wirePopT"></h3><div id="wirePopB"></div></div>
@@ -5770,7 +5772,7 @@ function loadModel(m, keepFreq, fromLink) {
   renderModelFields(); renderTables(); setSweepDefaults(); drawSweep();
   edReset();
   S.opt.vars = []; S.opt.best = null; S.opt.start = null; S.opt.history = [];
-  $('#oFreqs').value = S.calcFreq; renderVars(); renderOptTable(); drawOpt();
+  $('#oFreqs').value = S.calcFreq; $('#oFreqs').dispatchEvent(new Event('input')); renderVars(); renderOptTable(); drawOpt();
   $('#optApply').disabled = true; $('#optStatus').textContent = 'Set variables and goals, then press Start.';
   changed(true);
 }
@@ -7895,6 +7897,24 @@ document.addEventListener('click', e => {
 });
 function showOpt() { document.body.classList.toggle('pick', WB.opt); $('#optToggle').setAttribute('aria-expanded', String(WB.opt)); }
 $('#optToggle').onclick = () => { WB.opt = !WB.opt; showOpt(); saveWB(); }; showOpt();
+/* bands to optimize for: a box is ticked when the list of frequencies has one in that band */
+const optFreqs = () => $('#oFreqs').value.split(/[\s,;]+/).map(Number).filter(x => x > 0);
+const inBand = ([lo, hi]) => f => f >= lo - 1e-9 && f <= hi + 1e-9;
+const usualF = b => WMStart.BANDS.map(x => x[1]).find(inBand(b));
+const optBandList = () => bandsFor().filter(b => usualF(b));
+function showOptBands() {
+  const fl = optFreqs();
+  $('#oFreqs').placeholder = 'current frequency';
+  $('#optBands').innerHTML = optBandList().map(b => '<label class="ck"><input type="checkbox" value="' + b[2] + '"' + (fl.some(inBand(b)) ? ' checked' : '') + '>' + b[2] + '</label>').join('');
+}
+$('#optBands').onchange = e => {
+  const v = e.target.value, b = optBandList().find(x => x[2] === v), is = inBand(b), fl = optFreqs().filter(f => !is(f));
+  if (e.target.checked) fl.push([+S.calcFreq].concat(S.model.bands).find(is) || usualF(b));
+  $('#oFreqs').value = fl.sort((x, y) => x - y).join(', '); showOptBands();
+  $('#optBands input[value="' + v + '"]').focus();
+};
+$('#oFreqs').addEventListener('input', showOptBands); $('#swRegion').addEventListener('change', showOptBands);
+$('#optStart').addEventListener('click', showOptBands); showOptBands();
 $('#varClear').onclick = () => { S.opt.vars = []; renderVars(); showPicks(); };
 $('#optStart').addEventListener('click', () => { if (!WB.opt) { WB.opt = true; showOpt(); saveWB(); } if (S.opt.vars.length) showView('dock', 'optView'); });
 
