@@ -6,7 +6,7 @@ const drawAll = () => { drawView(); drawPatterns(); drawSweep(); drawOpt(); };
 let drawDue = 0;
 const redraw = () => { if (!drawDue) drawDue = requestAnimationFrame(() => { drawDue = 0; if (S.model) drawAll(); }); };
 
-// the input section on the left; Sweep and Optimize bring their results to the front
+// the input section on the left; Optimize brings its results to the front
 function showSide(name) {
   if (!$('[data-sidebox="' + name + '"]')) name = 'antenna';
   WB.side = name; saveWB();
@@ -15,7 +15,6 @@ function showSide(name) {
 }
 $$('[data-side]').forEach(b => b.onclick = () => {
   showSide(b.dataset.side);
-  if (b.dataset.side === 'sweep' && WB.dock !== 'bandsView') showView('dock', 'sweepView');
   if (b.dataset.side === 'opt') showView('dock', 'optView');
 });
 // one view of a pane
@@ -23,7 +22,8 @@ function showView(pane, id) {
   const tabs = $$('[data-tabs="' + pane + '"] button');
   if (!tabs.some(b => b.dataset.view === id)) id = tabs[0].dataset.view;
   WB[pane] = id; saveWB();
-  tabs.forEach(b => { const on = b.dataset.view === id; b.setAttribute('aria-selected', String(on)); $('#' + b.dataset.view).hidden = !on; $$('[data-for="' + b.dataset.view + '"]').forEach(t => t.hidden = !on); });
+  tabs.forEach(b => { const on = b.dataset.view === id; b.setAttribute('aria-selected', String(on)); $('#' + b.dataset.view).hidden = !on; });
+  tabs[0].closest('.pane').querySelectorAll('[data-for]').forEach(t => { t.hidden = !t.dataset.for.split(' ').includes(id); });
   redraw();
 }
 $$('[data-tabs] button').forEach(b => b.onclick = () => showView(b.parentElement.dataset.tabs, b.dataset.view));
@@ -95,10 +95,7 @@ new MutationObserver(() => {
   $('.elcol').classList.toggle('half', !!(S.last && S.last.ground > 0)); redraw();
 }).observe($('#patFig'), { childList: true, subtree: true });
 
-/* sweep: a second Run button and the status beside the charts, and which charts are shown */
-$('#runSweep2').onclick = () => $('#swRun').click();
-new MutationObserver(() => { $('#runSweep2').textContent = $('#swRun').textContent; $('#runNote').textContent = $('#swStatus').textContent; })
-  .observe($('#swRun').closest('.sec-b'), { childList: true, subtree: true, characterData: true });
+/* sweep: which charts are shown */
 $$('[data-chart]').forEach(c => {
   const show = () => { c.checked = WB.shown[c.dataset.chart]; $('#' + c.dataset.chart).hidden = !c.checked; };
   c.onchange = () => { WB.shown[c.dataset.chart] = c.checked; show(); saveWB(); redraw(); }; show();
