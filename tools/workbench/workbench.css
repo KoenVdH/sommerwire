@@ -25,7 +25,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #rail button:hover { color: var(--ink); }
 
 /* ---- input side ---- */
-#left { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--panel); }
+#left { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: var(--panel); }
 #runbar { display: grid; grid-template-columns: minmax(0, 1fr) 7.5em auto auto; gap: 10px; align-items: end; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); }
 #runbar .chk { align-self: end; padding-bottom: 5px; } #runbar #calcBtn { padding: 5px 14px; }
 .side { overflow-y: auto; min-height: 0; scrollbar-gutter: stable; }
@@ -71,6 +71,22 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #varTbl td:has(> select:not([data-f="type"])) { grid-column: auto; } #varTbl td:has(> select:disabled) { display: none; } .cards td select { font-family: var(--f-body); }
 .cards:not(:has(tbody tr)) > .none { display: block; } .cards:not(:has(tbody tr)) table { display: none; }
 .cards td.now, .cards td.best { min-height: 1.4em; }
+
+/* ---- the optimizer below the tables, and its rings in them ---- */
+#optDock { display: flex; flex-direction: column; max-height: 50vh; min-height: 0; border-top: 1px solid var(--line); background: var(--panel); box-shadow: 0 -3px 10px rgb(0 0 0 / 0.06); z-index: 3; }
+#optDock > header { display: flex; align-items: center; gap: 6px; padding: 7px 12px 7px 8px; flex: none; } #optCount { color: var(--muted); font-size: 12px; }
+#optToggle::before { content: '▴'; } #optToggle[aria-expanded="true"]::before { content: '▾'; }
+#optBody { grid-auto-rows: max-content; overflow-y: auto; padding: 2px 12px 8px; display: none; gap: 9px; grid-template-columns: minmax(0, 1fr); } .pick #optBody { display: grid; }
+#optStatus { padding: 0 12px 7px; flex: none; } .wb:not(.pick) #optStatus { display: none; }
+#varTbl :is(td, th):is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
+#left #varTbl td.n { width: auto; color: var(--ink); font-family: var(--f-body); font-size: 12.5px; white-space: nowrap; } #left #varTbl :is(td.now, td.best) { padding: 3px 5px; font-size: 12.5px; }
+#left #goalTbl td { height: 24px; } #left #goalTbl td input { padding: 2px 5px; }
+.pk { display: none; } #left td.picked { background: color-mix(in srgb, var(--trace2) 16%, transparent); }
+.pick #left td:has(> .pk) { position: relative; } .pick #left td:has(> .pk) > input { padding-right: 17px; }
+.wb.pick .pk { display: block; position: absolute; right: 3px; top: 50%; width: 12px; height: 12px; margin-top: -6px; padding: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--panel); opacity: 0.75; }
+.wb.pick .pk:hover { border-color: var(--trace2); opacity: 1; } .wb.pick .pk[aria-pressed="true"] { background: var(--trace2); border-color: var(--trace2); opacity: 1; }
+.pick .cards td > .pk { top: auto; bottom: 8px; margin: 0; } .pick #left #wireTbl td.n { padding-right: 19px; }
+.pick #left #wireTbl td:has(> .pk) > input { padding: 4px 13px 4px 3px; } .pick #left #wireTbl td:not(.n) > .pk { width: 10px; height: 10px; margin-top: -5px; right: 2px; } .pick #wireTbl :is(th:nth-child(8), th:nth-child(9)) { width: 44px; } .pick #wireTbl :is(td:nth-child(8), td:nth-child(9)) > input { min-width: 0; }
 
 /* ---- splitters ---- */
 .split { background: var(--line); position: relative; touch-action: none; z-index: 3; }

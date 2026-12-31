@@ -17,7 +17,6 @@
     <button type="button" data-side="feed"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14h6M20 14h6"/><circle cx="14" cy="14" r="6"/><path d="M11 14c1-3 2-3 3 0s2 3 3 0"/></svg><span>Feed, loads</span></button>
     <button type="button" data-side="ground">{{icon:st-ground}}<span>Ground</span></button>
     <button type="button" data-side="station">{{icon:st-radio}}<span>Station</span></button>
-    <button type="button" data-side="opt"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14" cy="14" r="9"/><circle cx="14" cy="14" r="4"/><path d="M14 2v5M14 21v5M2 14h5M21 14h5"/></svg><span>Optimize</span></button>
   </nav>
 
   <section id="left" aria-label="Input">
@@ -87,16 +86,21 @@
         <div class="sec-b"><div class="fg">{{fld:cZ0}}{{fld:fPw}}{{fld:fDuty}}</div></div></section>
     </div>
 
-    <div class="side" data-sidebox="opt" hidden>
-      <section class="sec" data-sec="vars"><header><button type="button" class="sec-t">Variables</button><button type="button" class="qm" popovertarget="h-var">?</button><span class="sp"></span>{{id:addVar}}</header>
-        <div class="pop" popover id="h-var">{{hint:Choose what the optimizer may change}}</div>
-        <div class="sec-b cards"><div>{{id:varTbl}}</div>{{id:varEmpty}}<div class="btns">{{id:addVarPars}}{{id:addVarLens}}</div></div></section>
-      <section class="sec" data-sec="goals"><header><button type="button" class="sec-t">Goals</button><button type="button" class="qm" popovertarget="h-goal">?</button></header>
-        <div class="pop" popover id="h-goal">{{hint:Weight 0 switches a goal off.}}</div>
-        <div class="sec-b"><div class="fg">{{fld:oFreqs}}{{fld:oMax}}</div><div class="tscroll">{{id:goalTbl}}</div></div></section>
-      <section class="sec" data-sec="run"><header><button type="button" class="sec-t">Run</button></header>
-        <div class="sec-b"><div class="btns">{{id:optStart}}{{id:optStop}}{{id:optApply}}</div>{{id:optStatus}}</div></section>
-    </div>
+  <!-- the optimizer stays below the tables of Antenna and Feed, loads: opened, those tables show what it may change -->
+    <section id="optDock" aria-label="Optimize">
+      <header><button type="button" class="sec-t" id="optToggle" aria-expanded="false">Optimize</button><button type="button" class="qm" popovertarget="h-var">?</button><span class="note" id="optCount"></span><span class="sp"></span>{{id:optStart}}{{id:optStop}}{{id:optApply}}</header>
+      <div class="pop" popover id="h-var"><p class="hint">Click a ring in the tables above to let the optimizer change that value; click it again to leave it out. Rings are on parameters, on the coordinates of a wire end and on the values of a load. The ring at a wire's number holds its length and its position as a whole.</p>
+        <p class="hint">Moving a wire end also moves every wire end touching it, so connections stay intact. "Length, centre fixed" suits Yagi and dipole elements; "Length, begin fixed" suits legs and radials that start at the feed point. One parameter can lengthen both halves of an element or scale a whole array, so fewer variables are needed and symmetry is kept.</p>
+        <h3>Goals</h3>{{hint:Weight 0 switches a goal off.}}<div id="h-goal"></div></div>
+      <div id="optBody">
+        <div class="tscroll">{{id:varTbl}}</div><p class="hint" id="varEmpty">Nothing chosen yet: click a ring ◯ in the tables above, or use a button below.</p>
+        <div class="btns">{{id:addVarPars}}{{id:addVarLens}}<button type="button" id="varClear">Clear</button></div>
+        <div class="tscroll">{{id:goalTbl}}</div>
+        <div class="fg">{{fld:oFreqs}}{{fld:oMax}}</div>
+      </div>
+      {{id:optStatus}}
+      <div class="pop" popover id="wirePop"><h3 id="wirePopT"></h3><div id="wirePopB"></div></div>
+    </section>
   </section>
 
   <div class="split v" data-split="left" role="separator" aria-orientation="vertical" aria-label="Width of the input side" tabindex="0"></div>
@@ -212,7 +216,7 @@
   <div class="pop" popover id="warnPop"><h3>Warnings</h3>{{id:warnList}}</div>
 </footer>
 
-<div hidden><canvas id="edAz"></canvas><canvas id="edEl"></canvas><p id="edPolTxt"></p>{{id:edHouse}}</div>
+<div hidden><canvas id="edAz"></canvas><canvas id="edEl"></canvas><p id="edPolTxt"></p>{{id:edHouse}}{{id:addVar}}</div>
 
 <aside id="helpBox" hidden aria-label="Help"><header><b>Help</b><span class="sp"></span><a href="help.html" target="_blank" rel="noopener">Open in its own tab</a><button type="button" id="helpClose" aria-label="Close help">×</button></header><p class="hint">Written for the classic page: its Geometry, Calculate, Far field and Sweep tabs are the sections and panes you see here.</p><iframe title="Sommerwire help" id="helpFrame"></iframe></aside>
 

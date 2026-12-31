@@ -1,22 +1,20 @@
 /* ---------------- workbench: sections, panes, splitters, pop-ups ---------------- */
-const WB = { side: 'antenna', model: 'modelView', far: 'polarView', dock: 'sweepView', closed: { mesh: true }, sizes: {}, shown: { cSwr: true, cZ: false, cG: false, cEff: true, cSmith: true } };
+const WB = { side: 'antenna', opt: false, model: 'modelView', far: 'polarView', dock: 'sweepView', closed: { mesh: true }, sizes: {}, shown: { cSwr: true, cZ: false, cG: false, cEff: true, cSmith: true } };
 try { const o = JSON.parse(localStorage.getItem('sw-workbench') || '{}'); Object.keys(WB).forEach(k => { if (typeof o[k] === typeof WB[k]) WB[k] = typeof WB[k] === 'object' ? Object.assign(WB[k], o[k]) : o[k]; }); } catch (e) { /* storage blocked */ }
 const saveWB = () => { try { localStorage.setItem('sw-workbench', JSON.stringify(WB)); } catch (e) { /* storage blocked */ } };
 const drawAll = () => { drawView(); drawPatterns(); drawSweep(); drawOpt(); };
 let drawDue = 0;
 const redraw = () => { if (!drawDue) drawDue = requestAnimationFrame(() => { drawDue = 0; if (S.model) drawAll(); }); };
 
-// the input section on the left; Optimize brings its results to the front
+// the input section on the left
 function showSide(name) {
   if (!$('[data-sidebox="' + name + '"]')) name = 'antenna';
   WB.side = name; saveWB();
   $$('[data-side]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.side === name)));
   $$('[data-sidebox]').forEach(p => p.hidden = p.dataset.sidebox !== name);
+  $('#optDock').hidden = name !== 'antenna' && name !== 'feed';
 }
-$$('[data-side]').forEach(b => b.onclick = () => {
-  showSide(b.dataset.side);
-  if (b.dataset.side === 'opt') showView('dock', 'optView');
-});
+$$('[data-side]').forEach(b => b.onclick = () => showSide(b.dataset.side));
 // one view of a pane
 function showView(pane, id) {
   const tabs = $$('[data-tabs="' + pane + '"] button');
@@ -70,14 +68,14 @@ $$('[data-split]').forEach(el => {
 
 /* pop-ups open next to their button, inside the window */
 $$('.pop').forEach(p => p.addEventListener('toggle', e => {
-  if (e.newState !== 'open') return;
+  if (e.newState !== 'open' || p.id === 'wirePop') return;
   const b = $('[popovertarget="' + p.id + '"]').getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
   p.style.left = Math.max(8, Math.min(b.left, innerWidth - w - 8)) + 'px';
   p.style.top = (b.bottom + 6 + h <= innerHeight - 8 ? b.bottom + 6 : Math.max(8, b.top - h - 6)) + 'px';
 }));
 
 /* tables shown as cards take the names of their fields from the table head */
-['#loadTbl', '#tlTbl', '#objTbl', '#varTbl'].forEach(id => {
+['#loadTbl', '#tlTbl', '#objTbl'].forEach(id => {
   const t = $(id), label = () => { const h = [...t.tHead.rows[0].cells].map(c => (id === '#loadTbl' && c.textContent.startsWith('Ferrite') ? 'Choke (core, material, stacked, turns, Cs pF) or table' : c.textContent)); [...t.tBodies[0].rows].forEach(r => [...r.cells].forEach((c, i) => { c.dataset.l = h[i] || ''; })); };
   new MutationObserver(label).observe(t.tBodies[0], { childList: true });
   new MutationObserver(label).observe(t.tHead, { childList: true, subtree: true, characterData: true });
@@ -94,6 +92,74 @@ new MutationObserver(() => {
   $$('#patFig tbody tr').forEach(r => { const c = [...r.cells].map(x => x.textContent); if (c.length < 5) return; const t = 'Azimuth: ' + c[2] + '. ' + c[4]; if (r.title !== t) r.title = t; });
   $('.elcol').classList.toggle('half', !!(S.last && S.last.ground > 0)); redraw();
 }).observe($('#patFig'), { childList: true, subtree: true });
+
+/* the optimizer: its variables are picked in the tables. S.opt.vars, the list the run uses, stays the only record; the
+   rings show it and change it. */
+const WIRE_PICKS = [['len-c', '', 'Length, centre fixed'], ['len-b', '', 'Length, begin fixed'], ['pos', 'x', 'Position, along X'], ['pos', 'y', 'Position, along Y'], ['pos', 'z', 'Position, along Z']];
+const CELL_PICK = { x1: 'bx', y1: 'by', z1: 'bz', x2: 'ex', y2: 'ey', z2: 'ez' };
+const picked = (type, idx, detail) => S.opt.vars.findIndex(v => v.type === type && +v.idx === idx && (v.detail || '') === detail);
+function togglePick(type, idx, detail) {
+  if (S.opt.running) return;
+  const k = picked(type, idx, detail);
+  if (k >= 0) S.opt.vars.splice(k, 1);
+  else {
+    // one wire has one length: the other way of changing it goes
+    if (type === 'len-c' || type === 'len-b') S.opt.vars = S.opt.vars.filter(v => !(/^len/.test(v.type) && +v.idx === idx));
+    const v = newVar(type, idx); v.detail = detail; autoRange(v); S.opt.vars.push(v);
+  }
+  renderVars(); showPicks();
+}
+const varName = v => {
+  const k = +v.idx, c = Object.keys(CELL_PICK).find(x => CELL_PICK[x] === v.detail);
+  if (v.type === 'param') return (S.model.params[k] || {}).name || 'Parameter ' + (k + 1);
+  if (v.type === 'load') return 'Load ' + (k + 1) + ', ' + v.detail;
+  return 'w' + (k + 1) + (v.type === 'end' ? ' ' + c.toUpperCase() : v.type === 'pos' ? ' along ' + v.detail.toUpperCase() : v.type === 'len-c' ? ' length, centre fixed' : ' length, begin fixed');
+};
+function ring(td, on, what, data) {
+  let b = td.querySelector('.pk');
+  if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'pk'; td.append(b); }
+  Object.assign(b.dataset, data);
+  const lab = (on ? 'Optimized: ' : 'Optimize: ') + what;
+  if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
+  if (b.title !== lab) { b.title = lab; b.setAttribute('aria-label', lab); }
+  b.disabled = !!S.opt.running; td.classList.toggle('picked', on);
+}
+function showPicks() {
+  if (!S.model) return;
+  $$('#parTbl input[data-c="value"]').forEach(x => { const i = +x.dataset.i; ring(x.parentElement, picked('param', i, '') >= 0, 'this parameter', { type: 'param', idx: i, detail: '' }); });
+  $$('#wireTbl input').forEach(x => { const i = +x.dataset.i, d = CELL_PICK[x.dataset.c]; if (d) ring(x.parentElement, picked('end', i, d) >= 0, 'wire ' + (i + 1) + ', ' + x.dataset.c.toUpperCase(), { type: 'end', idx: i, detail: d }); });
+  $$('#wireTbl td.n').forEach((td, i) => ring(td, WIRE_PICKS.some(([t, d]) => picked(t, i, d) >= 0), 'length or position of wire ' + (i + 1), { type: 'wire', idx: i }));
+  $$('#loadTbl input').forEach(x => {
+    if (!['L', 'C', 'R', 'X'].includes(x.dataset.c) || x.disabled) return;
+    const i = +x.dataset.i; ring(x.parentElement, picked('load', i, x.dataset.c) >= 0, 'load ' + (i + 1) + ', ' + x.dataset.c, { type: 'load', idx: i, detail: x.dataset.c });
+  });
+  const n = S.opt.vars.length;
+  $('#optCount').textContent = n ? n + (n === 1 ? ' value' : ' values') : '';
+  $('#varClear').disabled = !n || S.opt.running; $('#addVarPars').disabled = !S.model.params.length || S.opt.running; $('#addVarLens').disabled = !!S.opt.running;
+}
+const picksLater = () => queueMicrotask(showPicks);
+['#parTbl', '#wireTbl', '#loadTbl'].forEach(id => new MutationObserver(picksLater).observe($(id).tBodies[0], { childList: true }));
+new MutationObserver(() => {
+  $$('#varTbl tbody tr').forEach((r, i) => { if (S.opt.vars[i]) r.cells[0].textContent = varName(S.opt.vars[i]); });
+  showPicks();
+}).observe($('#varTbl').tBodies[0], { childList: true });
+$('#varTbl').tHead.rows[0].cells[0].textContent = 'Value';
+function wirePicks(i) {
+  $('#wirePopT').textContent = 'Wire ' + (i + 1) + ': let the optimizer change';
+  $('#wirePopB').innerHTML = WIRE_PICKS.map(([t, d, lab]) => '<label class="ck"><input type="checkbox" data-type="' + t + '" data-detail="' + d + '"' + (picked(t, i, d) >= 0 ? ' checked' : '') + (S.opt.running ? ' disabled' : '') + '>' + lab + '</label>').join('');
+  $('#wirePopB').onchange = e => { togglePick(e.target.dataset.type, i, e.target.dataset.detail); wirePicks(i); };
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.pk'); if (!b) return;
+  const i = +b.dataset.idx;
+  if (b.dataset.type !== 'wire') { togglePick(b.dataset.type, i, b.dataset.detail); return; }
+  wirePicks(i); const p = $('#wirePop'), r = b.getBoundingClientRect(); p.showPopover();
+  p.style.left = r.left + 'px'; p.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - p.offsetHeight - 8)) + 'px';
+});
+function showOpt() { document.body.classList.toggle('pick', WB.opt); $('#optToggle').setAttribute('aria-expanded', String(WB.opt)); }
+$('#optToggle').onclick = () => { WB.opt = !WB.opt; showOpt(); saveWB(); }; showOpt();
+$('#varClear').onclick = () => { S.opt.vars = []; renderVars(); showPicks(); };
+$('#optStart').addEventListener('click', () => { if (!WB.opt) { WB.opt = true; showOpt(); saveWB(); } if (S.opt.vars.length) showView('dock', 'optView'); });
 
 /* sweep: which charts are shown */
 $$('[data-chart]').forEach(c => {
