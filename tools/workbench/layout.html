@@ -12,7 +12,8 @@
 
 <main id="desk">
   <!-- ============ INPUT ============ -->
-  <nav id="rail" aria-label="Input sections">
+  <nav id="rail" aria-label="Designs and input sections">
+    <div id="designs" role="group" aria-label="Design to edit"></div>
     <button type="button" data-side="antenna" aria-pressed="true">{{icon:st-antenna}}<span>Antenna</span></button>
     <button type="button" data-side="feed"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14h6M20 14h6"/><circle cx="14" cy="14" r="6"/><path d="M11 14c1-3 2-3 3 0s2 3 3 0"/></svg><span>Feed, loads</span></button>
     <button type="button" data-side="ground">{{icon:st-ground}}<span>Ground</span></button>
@@ -110,7 +111,7 @@
   <!-- ============ RESULTS ============ -->
   <section id="right" aria-label="Results">
     <div class="readout" aria-label="Latest result">
-      <div class="ro"><div class="k">Frequency</div><div class="v" id="roF">–</div></div>
+      <div class="ro"><div class="k" id="roFK">Frequency</div><div class="v" id="roF">–</div></div>
       <div class="ro wide"><div class="k" id="roZK">Impedance (Ω)</div><div class="v" id="roZ">–</div></div>
       <div class="ro"><div class="k" id="roSwrK">SWR 50 Ω</div><div class="v" id="roSWR">–</div></div>
       <div class="ro"><div class="k">Gain</div><div class="v" id="roG">–</div></div>
@@ -138,7 +139,7 @@
           </div>
           <button type="button" class="max" data-max="paneModel" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
         <div class="pop" popover id="gridPop"><div class="fg">{{fld:edPlane}}{{fld:edOff}}{{fld:edStep}}{{fld:edRad}}</div>{{fld:edSnap}}</div>
-        <div class="pop" popover id="showPop">{{fld:showSeg}}{{fld:showCur}}{{fld:edLobe}}{{fld:edSpin}}</div>
+        <div class="pop" popover id="showPop">{{fld:showSeg}}{{fld:showCur}}{{fld:edLobe}}{{fld:edSpin}}<label class="fld chk"><input type="checkbox" id="showOthers" checked><span>Other designs (A, B, C)</span></label></div>
         <div class="pop" popover id="h-ed"><p class="hint">Draw: click to start a wire and click again to end it. Clicking on a wire end connects to it; clicking along a wire splits it there. Select a wire to see and change its numbers.</p>
           <p class="hint">Rotate: drag to turn, Shift+drag to pan, scroll or pinch to zoom toward the pointer. In the other modes, right-drag or Alt+drag turns. Double-click a wire to rotate around it.</p>
           <p class="hint">Keys: <kbd>S</kbd> select, <kbd>D</kbd> draw, <kbd>R</kbd> rotate, <kbd>Esc</kbd> stop, <kbd>Del</kbd> delete, <kbd>⌘Z</kbd>/<kbd>Ctrl Z</kbd> undo.</p></div>

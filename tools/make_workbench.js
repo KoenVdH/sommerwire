@@ -93,6 +93,26 @@ function build() {
   // the ground sliders follow their fields, and a live result reaches the losses too
   swap("$('#cSig').disabled = $('#cSoil').disabled = m.ground.type !== 2;", "$('#cSig').disabled = $('#cSoil').disabled = m.ground.type !== 2; slidesSync();");
   swap("if (S.history.length > 40) S.history.pop(); renderResults(); }", "if (S.history.length > 40) S.history.pop(); } renderResults();");
+  // designs A, B and C: the panes draw the others along (see "designs" in workbench.js)
+  swap("function renderReadout(early) { return asShown(shown => renderReadout0(shown ? undefined : early)); }", "function renderReadout(early) { return asShown(shown => { renderReadout0(shown ? undefined : early); if (shown || !early) cmpReadout(); }); }");
+  swap("  renderEffBreakdown(r);\n}", "  renderEffBreakdown(r); if (r) cmpPower();\n}");
+  swap('function drawSweep() {', "function drawSweep() { if ($('#sweepView').offsetParent || $('#bandsView').offsetParent) { if (!cmpCharts()) drawSweep0(); } }\nfunction drawSweep0() {");
+  swap("r.name = S.model.name; r.ms = performance.now() - t0;", "if (design !== DS.cur) { S.dirty = true; S.calcAgain = 'full'; return; }\n    r.name = cmpName(S.model.name); r.ms = performance.now() - t0;");
+  swap("  const key = JSON.stringify(model);\n  S.calcBusy = true;", "  const key = JSON.stringify(model), design = DS.cur;\n  S.calcBusy = true;");
+  swap("if (!live && !S.dirty) bandsAfter(r, model, key);", "if (!live && !S.dirty) { bandsAfter(r, model, key); cmpCalc(); }");
+  swap("    S.sweep = r.pts;\n", "    S.sweep = r.pts; drawSweep(); await cmpSweep(fl, segs); if (version !== sweepVersion) return;\n");
+  swap("  const acc = css('--accent'), tr2 = css('--trace2'), muted = css('--muted');\n  const pick", "  const acc = cmpCol(css('--accent')), tr2 = cmpCol(css('--trace2')), muted = css('--muted');\n  const pick");
+  swap("color: mode === 'hv' ? tr2 : acc });", "color: mode === 'hv' ? tr2 : acc, dash: mode === 'hv' && comparing() });");
+  swap("const ref = Math.max(r.gain, S.held ? S.held.gain : -999);", "const ref = Math.max(r.gain, S.held ? S.held.gain : -999, cmpMax(r));");
+  swap("drawPolar(az, build(", "drawPolar(az, cmpCuts('cutAz', mode, r).concat(build("); swap("S.held && S.held.cutAz), false", "S.held && S.held.cutAz)), false");
+  swap("drawPolar($('#elPlot'), build(", "drawPolar($('#elPlot'), cmpCuts('cutEl', mode, r).concat(build("); swap("S.held && S.held.cutEl), r.ground", "S.held && S.held.cutEl)), r.ground");
+  swap("$('#patLegend').innerHTML = lg;", "$('#patLegend').innerHTML = cmpPatLegend(lg, mode, r);");
+  swap("  const W = numWires().filter(Boolean);\n  WMStruct", "  const W = numWires().filter(Boolean).concat(cmpEnds());\n  WMStruct");
+  swap("  // wires, coloured by current when the result matches", "  cmpWires(c, P);\n  // wires, coloured by current when the result matches");
+  swap("    (fresh ? '<span>Wire colour", "    cmpKey() + (fresh ? '<span>Wire colour");
+  swap("    c.strokeStyle = acc; c.lineWidth = 2; c.beginPath();\n    smithPts.forEach", "    c.strokeStyle = cmpCol(acc); c.lineWidth = 2; c.beginPath();\n    smithPts.forEach");
+  swap("c.strokeStyle = tr2; c.lineWidth = 2; c.beginPath(); c.arc(lx, ly, 7,", "c.strokeStyle = cmpCol(tr2); c.lineWidth = 2; c.beginPath(); c.arc(lx, ly, 7,");
+  swap("  // hover\n  if (smithHover >= d.length)", "  cmpSmith(c, P, z0);\n  // hover\n  if (smithHover >= d.length)");
   app = app.split("'sw-spin'").join("'sw-wb-spin'");
 
   const src = f => { const t = read(f); if (/<\/script/i.test(t)) fail(f + ' contains </script'); return t.trimEnd(); };

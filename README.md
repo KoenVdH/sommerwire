@@ -79,7 +79,8 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - A complete **Help** tab: how to use everything, the physics behind each model, sources, validation, limitations
   and open questions.
 - **Workbench** (`workbench.html`, new): the same program laid out as a full-screen application for a wide monitor, with the
-  input on the left and all results on the right. It is built from `index.html` and `tools/workbench/` with
+  input on the left and all results on the right. Up to three designs, A, B and C, each with inputs of its own, are
+  compared in the same panes. It is built from `index.html` and `tools/workbench/` with
   `node tools/make_workbench.js`; run that after changing either, or the engine.
 
 **Try it online:** <https://www.sommerwire.com>

@@ -20,6 +20,20 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 
 #desk { display: grid; grid-template-columns: 74px var(--left, 520px) 6px minmax(0, 1fr); min-height: 0; }
 #rail { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; background: var(--panel); border-right: 1px solid var(--line); }
+/* designs A, B, C: a colour each, the same in every pane */
+:root { --da: #0d5c8c; --db: #c96a00; --dc: #b0227a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --da: #4fa8dc; --db: #f0a040; --dc: #f07fc4; } }
+:root[data-theme="dark"] { --da: #4fa8dc; --db: #f0a040; --dc: #f07fc4; }
+.dchip { display: inline-block; min-width: 15px; padding: 0 3px; border-radius: 3px; font: 600 11px/15px var(--f-body); text-align: center; color: var(--panel); }
+#designs { display: grid; gap: 3px; padding-bottom: 7px; margin-bottom: 4px; border-bottom: 1px solid var(--line); } .dtab { position: relative; display: grid; }
+#rail #designs button { padding: 4px 2px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); border-radius: 5px; }
+#rail #designs .dnew { font-weight: 400; font-size: 11.5px; border-style: dashed; } .comparing #rail #designs [data-design]:not(.dnew) { color: var(--d); border-color: var(--d); }
+.comparing #rail #designs [data-design][aria-pressed="true"] { background: var(--d); color: var(--panel); }
+#rail #designs .ddrop { position: absolute; right: 0; top: 0; bottom: 0; width: 18px; border: 0; padding: 0; opacity: 0; color: inherit; } .dtab:hover .ddrop, #designs .ddrop:focus-visible { opacity: 1 !important; } .dtab [aria-pressed="true"] + .ddrop { color: var(--panel) !important; }
+.comparing #runbar { box-shadow: inset 0 3px 0 var(--dcur); } .comparing #rail > button[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--dcur); }
+#right .readout .cmp { font: 12.5px/18px var(--f-mono); white-space: nowrap; } .cmp .good { color: var(--good); } .cmp .warn { color: var(--warn); } .cmp .bad { color: var(--bad); }
+#cmpEff { margin-bottom: 6px; } .cmphead { margin: 0 0 4px; } .wb #cmpEff :is(td, th) { padding: 3px 6px; } #cmpEff td:first-child { font-family: var(--f-body); } .cmpband { margin-bottom: 8px; } .cmpband :is(h3, .hint) { display: none; }
+.comparing:not(.max-paneFar) #patFig.cmpfig :is(td, th):nth-child(2) { display: none; } .comparing #patFig td:first-child { white-space: nowrap; } .wb.comparing:not(.max-paneFar) #patFig.cmpfig :is(td, th) { padding: 2px 3px; } .wb.comparing:not(.max-paneFar) #patFig.cmpfig :is(td, th):not(:first-child) { font-size: 11px; }
 #rail button { display: grid; justify-items: center; gap: 2px; border: 0; background: none; color: var(--muted); padding: 8px 2px; font-size: 11.5px; }
 #rail button[aria-pressed="true"] { background: var(--sel); color: var(--ink); } #rail button[aria-pressed="true"] svg { color: var(--accent); }
 #rail button:hover { color: var(--ink); }
