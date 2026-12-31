@@ -54,3 +54,37 @@ test('core heating follows natural convection and gives N1FD\'s limits', () => {
   const c = MM.toroid('FT240', '43', 1);
   assert.ok(Math.abs(MM.coreRise(6.17, c.surface) - 80) < 0.1);
 });
+
+// Fair-Rite, "61 Material B vs Pv at 25C": [peak flux in mT, loss in mW/cm3] per frequency
+const PV61 = {
+  2: [[6.632, 16.745], [11.484, 63.734], [17.242, 183.822], [23.375, 420.582], [26.644, 715.117]],
+  5: [[6.637, 55.930], [9.877, 156.237], [11.938, 257.907], [14.459, 457.104], [15.632, 596.727]],
+  7: [[4.502, 33.010], [7.612, 123.334], [10.231, 285.771], [12.543, 555.085], [13.843, 775.172]],
+  10: [[2.932, 33.243], [5.630, 161.598], [6.926, 289.840], [8.851, 560.266]],
+  15: [[2.745, 67.942], [3.704, 142.392], [4.809, 279.521], [5.714, 451.157], [6.348, 623.163]],
+  20: [[1.726, 63.932], [3.122, 229.278], [4.374, 515.697], [4.653, 674.096]]
+};
+test('the high-flux loss of 61 follows the Fair-Rite measurements', () => {
+  for (const [mhz, pts] of Object.entries(PV61)) for (const [B, Pv] of pts) {
+    const f = mhz * 1e6, m = MM.ferriteMu('61', f);
+    // small-signal loss density: w B^2 / (2 mu0) * mu'' / |mu|^2, in mW/cm3
+    const small = 2 * Math.PI * f * (B * 1e-3) ** 2 / (8e-7 * Math.PI) * -m[1] / (m[0] ** 2 + m[1] ** 2) / 1e3;
+    const x = MM.fluxLoss('61', f, B), r = small * x.factor / Pv;
+    assert.ok(Math.abs(r - 1) < (+mhz === 20 ? 0.34 : 0.155), mhz + ' MHz, ' + B + ' mT: ' + r);
+    assert.ok(!x.out, mhz + ' MHz, ' + B + ' mT counts as measured');
+  }
+});
+
+test('the high-flux correction vanishes at low flux, warns outside the data and leaves other materials alone', () => {
+  assert.ok(MM.fluxLoss('61', 3.6e6, 0.01).factor < 1.002);
+  assert.equal(MM.fluxLoss('61', 28.5e6, 3).factor, 1);
+  assert.ok(MM.fluxLoss('61', 28.5e6, 3).out && MM.fluxLoss('61', 7e6, 20).out && !MM.fluxLoss('61', 1.83e6, 20).out);
+  for (const mix of ['31', '43', '52']) assert.deepEqual(MM.fluxLoss(mix, 3.6e6, 10), { s: 0, factor: 1, known: false, out: false });
+});
+
+test('the power limit with the high-flux loss puts exactly the allowed power in the core', () => {
+  const P = MM.fluxLimit(20, 0.001, 0.18, 0.25);
+  assert.ok(Math.abs(0.001 * P * (1 + 0.18 * 0.25 * Math.sqrt(P)) - 20) < 1e-6 && P < 20000);
+  assert.equal(MM.fluxLimit(20, 0.001, 0, 0.25), 20000);
+  assert.equal(MM.fluxLimit(20, 0, 0.18, 0.25), Infinity);
+});

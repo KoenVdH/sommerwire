@@ -3098,6 +3098,27 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
     };
   // Curie temperature (degC, Fair-Rite minimum)
   const CURIE = { '31': 130, '43': 130, '52': 250, '61': 300 };
+  /* Extra core loss at high flux. The permeability tables hold for very weak flux (B < 1 mT), where the loss goes with B^2.
+     At high flux hysteresis adds a part that goes with B^3 (Rayleigh), so the loss is the small-signal loss times
+     (1 + s B), B the peak flux in mT. For 61, s comes from Fair-Rite's own "B vs Pv at 25C" measurements (2-20 MHz), fitted
+     per frequency together with the small-signal loss of the table above; the fit is within about 15 % of their points up to
+     15 MHz. At 20 MHz they need no extra part (within a third). Rows: [Hz, s per mT, highest flux measured in mT].
+     The other materials have no such rows: for them no correction is known here. */
+  const HIFLUX = { '61': [[2e6, 0.176, 26.7], [5e6, 0.179, 15.7], [7e6, 0.167, 13.9], [1e7, 0.252, 8.9], [1.5e7, 0.117, 6.4], [2e7, 0, 4.7]] };
+  // factor on the small-signal core loss at a peak flux of B mT; out: outside the measured flux or frequency
+  function fluxLoss(mix, fHz, B) {
+    const t = HIFLUX[mix]; if (!t) return { s: 0, factor: 1, known: false, out: false };
+    const n = t.length - 1, i = t.findIndex(r => r[0] >= fHz);
+    let s, top;
+    if (i === 0) [, s, top] = t[0];
+    else if (i < 0) [, s, top] = t[n];
+    else {
+      const [f1, s1, b1] = t[i - 1], [f2, s2, b2] = t[i], u = Math.log(fHz / f1) / Math.log(f2 / f1);
+      s = s1 + u * (s2 - s1); top = b1 + u * (b2 - b1);
+    }
+    // 160 m lies just below the first row; the small-signal range needs no measurement
+    return { s, factor: 1 + s * B, known: true, out: B > 1 && (B > top || fHz < 1.8e6 || fHz > t[n][0]) };
+  }
   // toroid OD, ID, height in mm
   const TOROIDS = { FT50: [12.70, 7.15, 4.90], FT82: [21.00, 13.20, 6.35], FT114: [29.00, 19.00, 7.50], FT140: [35.55, 22.90, 12.70], FT240: [61.00, 35.55, 12.70] };
   const MU0F = 4e-7 * Math.PI, RHO_CU = 1.72e-8;
@@ -3184,7 +3205,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
     const B1 = Math.sqrt(2) * Vc / Math.sqrt(Math.max(Pin, 1e-30)) / (w * Nc * core.Ae) * 1e3;
     // rms volts at the input at 1 W in (the voltage across the input capacitor)
     const V1 = 1 / Math.sqrt(Math.max(Pin, 1e-30));
-    return { R: Zin[0], X: Zin[1], eta: fr(Pload), core: fr(Pcore), cu: fr(Pcu), line: fr(Pline), B1, V1, surface: core.surface, curie: CURIE[core.mix] };
+    return { R: Zin[0], X: Zin[1], eta: fr(Pload), core: fr(Pcore), cu: fr(Pcu), line: fr(Pline), B1, V1, surface: core.surface, curie: CURIE[core.mix], mix: core.mix };
   }
   const xfmrRatio = x => (x.topo === 'auto' ? (x.Ns / x.Np) * (x.Ns / x.Np) : 4);
   /* Temperature rise of a core in still air, steady state: natural convection from its whole surface,
@@ -3196,6 +3217,13 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
   const coreRise = (P, surface) => (P > 0 ? P / (HTC * surface * 1e-4) : 0);
   // the average power a core can dissipate before it reaches its Curie temperature, at an ambient temperature
   const coreLimit = (surface, curie, amb) => Math.max(0, HTC * surface * 1e-4 * (curie - amb));
+  // the power P at which share * P * (1 + s B1 sqrt(P)) reaches W: share is the small-signal loss, B1 the peak flux in mT at 1 W
+  function fluxLimit(W, share, s, B1) {
+    if (!(share > 0)) return Infinity;
+    let lo = 0, hi = W / share; if (!(s * B1 > 0)) return hi;
+    for (let i = 0; i < 60; i++) { const P = (lo + hi) / 2; if (share * P * (1 + s * B1 * Math.sqrt(P)) > W) hi = P; else lo = P; }
+    return (lo + hi) / 2;
+  }
   /* Measured Z(f) load: a table of [f MHz, R ohm, X ohm] rows, for example a choke or a matching unit measured with a
      VNA. R and X are each linear in frequency between two rows; outside the table the nearest end row is held, and the
      solve says so. The rows must be finite numbers with rising frequencies; a slightly negative measured R is held at 0
@@ -4039,7 +4067,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
     const sg = mesh.segs[loc.seg]; return loc.half % 2 ? sg.p1 : sg.p0;
   }
 
-  root.MM = { bandList, cellNumber, loadFields, CELL_EMPTY, paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
+  root.MM = { bandList, cellNumber, loadFields, CELL_EMPTY, paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, fluxLoss, fluxLimit, HIFLUX, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
     varValue, applyVars, evalGoals, makeOptimizer, feedImpedance, findResonance };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
 </script>
@@ -6229,25 +6257,26 @@ const statusMark = k => { const [cls, txt, path] = STATUS[k]; return '<span clas
 function heatSection(r, e, pw, duty, ch, amb) {
   if (!(pw > 0)) return '';
   const f = r.f * 1e6, w = 2 * Math.PI * f, k = ch.k, modeTxt = duty === 1 ? 'key down' : 'in this mode';
-  // the transmit power at which a core, losing share `frac` of the radio's power, reaches its Curie temperature
-  const limitW = (frac, surface, curie) => { const P = MM.coreLimit(surface, curie, amb); return frac > 0 ? P / (frac * duty) : Infinity; };
   const wTxt = v => (v === Infinity ? 'no limit' : v >= 1000 ? '> 1 kW' : fmt(v, v < 10 ? 1 : 0) + ' W');
   const rows = [], notes = [];
-  const add = (name, Pc, core, curie, B, frac, extra) => {
+  // Pc and frac: the small-signal loss in W and as a share of the radio's power; 61 loses more at high flux (MM.fluxLoss).
+  // lim: the transmit power at which the core reaches its Curie temperature
+  const add = (name, Pc0, core, curie, B, frac, mix) => {
+    const fx = MM.fluxLoss(mix, f, B), Pc = Pc0 * fx.factor;
     const dT = MM.coreRise(Pc * duty, core.surface), t = amb + dT, st = t >= curie ? 'hot' : t >= curie - 20 ? 'warm' : 'ok';
-    rows.push({ name, Pc, Pavg: Pc * duty, t, curie, B, lim: limitW(frac, core.surface, curie), st, extra });
+    rows.push({ name, Pc, Pavg: Pc * duty, t, curie, B, lim: MM.fluxLimit(MM.coreLimit(core.surface, curie, amb), frac * duty, fx.s, B / Math.sqrt(pw)), st, mix, fx });
   };
   const xs = ch.of('xfmr'), xf = r.xfmr;
   if (xs && xf) {
     const P = pw * xs.before, Vc = xf.V1 * Math.sqrt(P) * Math.SQRT2, X = S.model.xfmr || {};
-    add('Unun or balun: ' + String(xf.name).replace(/</g, ''), P * xf.core, { surface: xf.surface }, xf.curie, xf.B1 * Math.sqrt(P), xs.before * xf.core);
+    add('Unun or balun: ' + String(xf.name).replace(/</g, ''), P * xf.core, { surface: xf.surface }, xf.curie, xf.B1 * Math.sqrt(P), xs.before * xf.core, xf.mix);
     notes.push('The unun or balun gets ' + fmt(P, 1) + ' W; about ' + fmt(Vc, 0) + ' V peak at its input' + (X.topo === 'auto' && String(X.ccomp) !== '0' ? ', across the input capacitor: use a part rated well above that, not a class III ceramic, which heats up' : '') + '.');
   }
   e.loads.forEach(l => {
     if (!l.choke || !(l.f > 0)) return;
     const Pa = pw * k, sc = Pa / e.Pin, core = MM.toroid(l.choke.core, l.choke.mix, l.choke.stack);
     const V = l.I * l.Z * Math.sqrt(sc), B = V / (w * l.choke.N * core.Ae) * 1e3;
-    add('Choke at ' + String(l.pos).replace(/</g, '') + ' (' + l.choke.core + '-' + l.choke.mix + (l.choke.stack > 1 ? ' × ' + l.choke.stack : '') + ', ' + l.choke.N + ' t, ' + fmt(l.Z, 0) + ' Ω, ' + fmt(V / Math.SQRT2, 0) + ' V rms)', Pa * l.f, core, MM.CURIE[core.mix], B, k * l.f);
+    add('Choke at ' + String(l.pos).replace(/</g, '') + ' (' + l.choke.core + '-' + l.choke.mix + (l.choke.stack > 1 ? ' × ' + l.choke.stack : '') + ', ' + l.choke.N + ' t, ' + fmt(l.Z, 0) + ' Ω, ' + fmt(V / Math.SQRT2, 0) + ' V rms)', Pa * l.f, core, MM.CURIE[core.mix], B, k * l.f, core.mix);
   });
   const ts = ch.of('tuner'), tu = r.tuner;
   if (ts && tu && tu.parts && tu.parts.length) {
@@ -6256,13 +6285,17 @@ function heatSection(r, e, pw, duty, ch, amb) {
   }
   if (!rows.length && !notes.length) return '';
   const worst = rows.some(x => x.st === 'hot') ? 'hot' : rows.some(x => x.st === 'warm') ? 'warm' : 'ok';
-  const flux = rows.some(x => x.B > 5);
+  const flux = rows.some(x => x.B > 5 && !x.fx.known), hi = rows.filter(x => x.fx.known && x.fx.factor >= 1.1), out = rows.some(x => x.fx.out),
+    limOut = !out && rows.some(x => x.fx.known && MM.fluxLoss(x.mix, f, x.B * Math.sqrt(x.lim / pw)).out);
   return '<h3 class="heathead">' + (rows.length ? statusMark(worst) + ' ' : '') + 'Heat in the ferrite <small>at ' + fmt(pw, pw < 10 ? 1 : 0) + ' W ' + modeTxt + ', ' + fmt(amb, 0) + ' °C around the cores</small></h3>' +
     (rows.length ? '<div class="tscroll"><table class="results heat"><thead><tr><th>Core</th><th>Status</th><th>Core °C</th><th>Curie °C</th><th>W in core (average)</th><th>Flux mT</th><th>Curie reached at</th></tr></thead><tbody>' +
       rows.map(x => '<tr class="h-' + x.st + '"><td class="nm">' + x.name + '</td><td>' + statusMark(x.st) + '</td><td class="t">' + fmt(x.t, 0) + '</td><td>' + x.curie + '</td><td>' + fmt(x.Pc, x.Pc < 10 ? 2 : 1) + ' (' + fmt(x.Pavg, x.Pavg < 10 ? 2 : 1) + ')</td><td' + (x.B > 5 ? ' class="warn"' : '') + '>' + fmt(x.B, 1) + '</td><td>' + wTxt(x.lim) + ' ' + modeTxt + '</td></tr>').join('') +
       '</tbody></table></div>' : '') +
     '<ul class="hint heat">' + (worst === 'hot' ? '<li><b>Too hot:</b> above its Curie temperature a core loses its permeability, the transformer stops working and the ferrite can crack. Lower the power, use a mode with less average power, or a larger core, more cores or more turns.</li>' : '') +
     (flux ? '<li>The flux is far above the small-signal range of the Fair-Rite data (below 1 mT), so the real loss, and the temperature, are higher than shown.</li>' : '') +
+    (hi.length ? '<li>At this flux a 61 core loses ' + hi.map(x => fmt(x.fx.factor, 1)).join(' and ') + ' times what its small-signal data say. That is counted here, from Fair-Rite\u2019s high-flux measurements, but not in the efficiency and the power breakdown above.</li>' : '') +
+    (out ? '<li><b>Beyond the measurements:</b> the flux in the 61 core, or the frequency, is outside what Fair-Rite measured (2\u201320 MHz), so its loss, temperature and power limit are an extrapolation. Treat them as a rough guess.</li>' : '') +
+    (limOut ? '<li>The power at which the 61 core reaches its Curie temperature lies beyond the flux Fair-Rite measured: a rough guess, not a rating.</li>' : '') +
     notes.map(n => '<li>' + n + '</li>').join('') +
     (rows.length ? '<li>Steady state in still air: natural convection, ΔT = P / (10 W/m²K × core surface), as N1FD (K1FQL) uses. A short transmission stays cooler; a box in the sun makes it worse.</li>' : '') + '</ul>';
 }
@@ -8577,7 +8610,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.21.2', SW_DATE = '2026-12-31';
+const SW_VERSION = '1.22.0', SW_DATE = '2026-12-31';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

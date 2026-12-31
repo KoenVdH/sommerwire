@@ -2272,6 +2272,27 @@
     };
   // Curie temperature (degC, Fair-Rite minimum)
   const CURIE = { '31': 130, '43': 130, '52': 250, '61': 300 };
+  /* Extra core loss at high flux. The permeability tables hold for very weak flux (B < 1 mT), where the loss goes with B^2.
+     At high flux hysteresis adds a part that goes with B^3 (Rayleigh), so the loss is the small-signal loss times
+     (1 + s B), B the peak flux in mT. For 61, s comes from Fair-Rite's own "B vs Pv at 25C" measurements (2-20 MHz), fitted
+     per frequency together with the small-signal loss of the table above; the fit is within about 15 % of their points up to
+     15 MHz. At 20 MHz they need no extra part (within a third). Rows: [Hz, s per mT, highest flux measured in mT].
+     The other materials have no such rows: for them no correction is known here. */
+  const HIFLUX = { '61': [[2e6, 0.176, 26.7], [5e6, 0.179, 15.7], [7e6, 0.167, 13.9], [1e7, 0.252, 8.9], [1.5e7, 0.117, 6.4], [2e7, 0, 4.7]] };
+  // factor on the small-signal core loss at a peak flux of B mT; out: outside the measured flux or frequency
+  function fluxLoss(mix, fHz, B) {
+    const t = HIFLUX[mix]; if (!t) return { s: 0, factor: 1, known: false, out: false };
+    const n = t.length - 1, i = t.findIndex(r => r[0] >= fHz);
+    let s, top;
+    if (i === 0) [, s, top] = t[0];
+    else if (i < 0) [, s, top] = t[n];
+    else {
+      const [f1, s1, b1] = t[i - 1], [f2, s2, b2] = t[i], u = Math.log(fHz / f1) / Math.log(f2 / f1);
+      s = s1 + u * (s2 - s1); top = b1 + u * (b2 - b1);
+    }
+    // 160 m lies just below the first row; the small-signal range needs no measurement
+    return { s, factor: 1 + s * B, known: true, out: B > 1 && (B > top || fHz < 1.8e6 || fHz > t[n][0]) };
+  }
   // toroid OD, ID, height in mm
   const TOROIDS = { FT50: [12.70, 7.15, 4.90], FT82: [21.00, 13.20, 6.35], FT114: [29.00, 19.00, 7.50], FT140: [35.55, 22.90, 12.70], FT240: [61.00, 35.55, 12.70] };
   const MU0F = 4e-7 * Math.PI, RHO_CU = 1.72e-8;
@@ -2358,7 +2379,7 @@
     const B1 = Math.sqrt(2) * Vc / Math.sqrt(Math.max(Pin, 1e-30)) / (w * Nc * core.Ae) * 1e3;
     // rms volts at the input at 1 W in (the voltage across the input capacitor)
     const V1 = 1 / Math.sqrt(Math.max(Pin, 1e-30));
-    return { R: Zin[0], X: Zin[1], eta: fr(Pload), core: fr(Pcore), cu: fr(Pcu), line: fr(Pline), B1, V1, surface: core.surface, curie: CURIE[core.mix] };
+    return { R: Zin[0], X: Zin[1], eta: fr(Pload), core: fr(Pcore), cu: fr(Pcu), line: fr(Pline), B1, V1, surface: core.surface, curie: CURIE[core.mix], mix: core.mix };
   }
   const xfmrRatio = x => (x.topo === 'auto' ? (x.Ns / x.Np) * (x.Ns / x.Np) : 4);
   /* Temperature rise of a core in still air, steady state: natural convection from its whole surface,
@@ -2370,6 +2391,13 @@
   const coreRise = (P, surface) => (P > 0 ? P / (HTC * surface * 1e-4) : 0);
   // the average power a core can dissipate before it reaches its Curie temperature, at an ambient temperature
   const coreLimit = (surface, curie, amb) => Math.max(0, HTC * surface * 1e-4 * (curie - amb));
+  // the power P at which share * P * (1 + s B1 sqrt(P)) reaches W: share is the small-signal loss, B1 the peak flux in mT at 1 W
+  function fluxLimit(W, share, s, B1) {
+    if (!(share > 0)) return Infinity;
+    let lo = 0, hi = W / share; if (!(s * B1 > 0)) return hi;
+    for (let i = 0; i < 60; i++) { const P = (lo + hi) / 2; if (share * P * (1 + s * B1 * Math.sqrt(P)) > W) hi = P; else lo = P; }
+    return (lo + hi) / 2;
+  }
   /* Measured Z(f) load: a table of [f MHz, R ohm, X ohm] rows, for example a choke or a matching unit measured with a
      VNA. R and X are each linear in frequency between two rows; outside the table the nearest end row is held, and the
      solve says so. The rows must be finite numbers with rising frequencies; a slightly negative measured R is held at 0
@@ -3213,6 +3241,6 @@
     const sg = mesh.segs[loc.seg]; return loc.half % 2 ? sg.p1 : sg.p0;
   }
 
-  root.MM = { bandList, cellNumber, loadFields, CELL_EMPTY, paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
+  root.MM = { bandList, cellNumber, loadFields, CELL_EMPTY, paramValues, paramNameError, EXPR_RESERVED, psiC, mediumOf, measuredZ, zfCheck, parseZTable, efficiency, tunerMatch, FERRITE, TOROIDS, CURIE, XFMR_PRESETS, ferriteMu, toroid, windingZ, xfmrAnalyze, xfmrRatio, coreRise, coreLimit, fluxLoss, fluxLimit, HIFLUX, HTC, chokeZ, CABLES, cableLoss, cableFit, feedLine, feedOf, boomFraction, straightGroups, complexDepth, portPoint, evalExpr, buildMesh, solve, makePattern, analyze, finerModel, segCheck, voltagesFor, parseMAA, toMAA, parsePos, MATERIALS, lambdaOf, dB, C0,
     varValue, applyVars, evalGoals, makeOptimizer, feedImpedance, findResonance };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
