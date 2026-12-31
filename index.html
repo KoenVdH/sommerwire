@@ -1784,6 +1784,7 @@ document.addEventListener('click', e => {
   pushUndo();
   if (b.dataset.del === 'w') deleteWire(+b.dataset.i);
   else if (b.dataset.del === 'p') { const k = +b.dataset.i; S.model.params.splice(k, 1); moveParVars(j => (j === k ? -1 : j > k ? j - 1 : j)); }
+  else if (b.dataset.del === 'l') keepLoads(S.model.loads.map((l, k) => (k === +b.dataset.i ? null : l)));
   else ({ s: S.model.sources, l: S.model.loads, t: S.model.tls, o: S.model.objects }[b.dataset.del]).splice(+b.dataset.i, 1);
   renderTables(); renderInspector(); changed();
 });
@@ -2379,13 +2380,18 @@ function remapPos(pos, fn) {
   const m = /^\s*w\s*(\d+)\s*([bce].*)$/i.exec(String(pos)); if (!m) return pos;
   const k = fn(parseInt(m[1], 10) - 1); return k < 0 ? null : 'w' + (k + 1) + m[2].toLowerCase();
 }
+// ls: the loads in their old order, null where one goes; the optimizer's load variables follow their own load
+function keepLoads(ls) {
+  S.opt.vars = S.opt.vars.filter(v => v.type !== 'load' || ls[v.idx]).map(v => (v.type === 'load' ? Object.assign({}, v, { idx: ls.slice(0, v.idx).filter(Boolean).length }) : v));
+  S.model.loads = ls.filter(Boolean);
+}
 function deleteWire(i) {
   S.model.wires.splice(i, 1);
   const f = k => (k === i ? -1 : k > i ? k - 1 : k);
   S.model.sources = S.model.sources.map(s => Object.assign({}, s, { pos: remapPos(s.pos, f) })).filter(s => s.pos);
-  S.model.loads = S.model.loads.map(l => Object.assign({}, l, { pos: remapPos(l.pos, f) })).filter(l => l.pos);
+  keepLoads(S.model.loads.map(l => Object.assign({}, l, { pos: remapPos(l.pos, f) })).map(l => (l.pos ? l : null)));
   S.model.tls = (S.model.tls || []).map(t => Object.assign({}, t, { p1: remapPos(t.p1, f), p2: remapPos(t.p2, f) })).filter(t => t.p1 && t.p2);
-  S.opt.vars = S.opt.vars.filter(v => v.type === 'load' || v.idx !== i).map(v => (v.type !== 'load' && v.idx > i ? Object.assign({}, v, { idx: v.idx - 1 }) : v));
+  S.opt.vars = S.opt.vars.filter(v => v.type === 'load' || v.type === 'param' || v.idx !== i).map(v => (v.type !== 'load' && v.type !== 'param' && v.idx > i ? Object.assign({}, v, { idx: v.idx - 1 }) : v));
   if (ED.sel && ED.sel.wire === i) ED.sel = null; else if (ED.sel && ED.sel.wire > i) ED.sel.wire--;
 }
 // split whichever wire passes through p (not at its ends); returns true when split.
@@ -4228,7 +4234,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.21.1', SW_DATE = '2026-12-30';
+const SW_VERSION = '1.21.2', SW_DATE = '2026-12-31';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
