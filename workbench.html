@@ -310,6 +310,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 .sec-b { padding: 2px 4px 14px 12px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .wb .fg { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 8px 12px; align-items: end; }
 .wb .fg .fld:has(select) { grid-column: span 2; } .wb .fg .fld:has(#bAx, #cGround, #xStack, #xMix) { grid-column: auto; } .wb .fg .fld:has(#oFreqs) { grid-column: span 2; }
+.wb .fg .slide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 12px; align-items: end; } .slide > input[type="range"] { width: 100%; margin: 0 0 6px; accent-color: var(--accent); }
 .wb .fld { min-width: 0; } .wb .fg .fld input, .wb .fg .fld select, #left .fld input:not([type="checkbox"]), #left .fld select, .pop .fld input:not([type="checkbox"]) { width: 100%; min-width: 0; max-width: none; padding: 4px 7px; }
 #runbar .fld input[type="checkbox"], .wb .fld.chk input { width: auto; }
 .wb .fld.note { margin: 0; } .wb .fld.note textarea { min-height: 3.2em; height: 3.9em; } .wb .fld select { font-family: var(--f-body); }
@@ -543,7 +544,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
     <div class="side" data-sidebox="ground" hidden>
       <section class="sec" data-sec="ground"><header><button type="button" class="sec-t">Ground</button><button type="button" class="qm" popovertarget="h-gnd">?</button></header>
         <div class="pop" popover id="h-gnd"><p class="hint">With Real ground, the impedance is solved with Sommerfeld integrals, as NEC-2 does: exact for a flat homogeneous ground, so wires a few centimetres above the soil (radials, low dipoles, feed lines) come out right, ground loss included. "Complex image" is a faster approximation that underestimates ground loss closer to the soil than about 0.2 λ. "Perfect mirror" reproduces MININEC and MMANA-GAL. If any wire touches the ground, the whole impedance is solved over the perfect mirror. The far field uses Fresnel reflection<span class="beta-only">, and for buried wires the wave transmitted through the surface</span>.<span class="beta-only"> With Real ground and Sommerfeld, wires may also go into the soil (a negative Z): buried radials, ground rods, a vertical fed against buried radials. This is a beta feature, new in version 1.17: see the Help, and measurements or NEC-4 runs to compare with are welcome (About, at the top).</span></p></div>
-        <div class="sec-b"><div class="fg"><label class="fld"><span>Ground</span><select id="cGround"><option value="0">Free space</option><option value="1">Perfect ground</option><option value="2">Real ground</option></select></label><label class="fld"><span>Add height (m)</span><input id="cHeight" inputmode="decimal"></label><label class="fld"><span>Ground type</span><select id="cSoil" class="fit" title="Fills in εr and conductivity with typical values at HF (ARRL Antenna Book, after CCIR); typing your own values makes it Custom"></select></label><label class="fld"><span>Ground εr</span><input id="cEps" inputmode="decimal"></label><label class="fld"><span>Conductivity (mS/m)</span><input id="cSig" inputmode="decimal"></label><label class="fld"><span>Impedance over real ground</span><select id="cNf"><option value="sommerfeld">Sommerfeld (accurate, as NEC-2)</option><option value="complex">Complex image (fast approximation)</option><option value="perfect">Perfect mirror (as MININEC)</option></select></label></div></div></section>
+        <div class="sec-b"><div class="fg"><label class="fld"><span>Ground</span><select id="cGround"><option value="0">Free space</option><option value="1">Perfect ground</option><option value="2">Real ground</option></select></label><div class="slide"><label class="fld"><span>Add height (m)</span><input id="cHeight" inputmode="decimal"></label><input type="range" id="slHeight" aria-label="Add height"></div><label class="fld"><span>Ground type</span><select id="cSoil" class="fit" title="Fills in εr and conductivity with typical values at HF (ARRL Antenna Book, after CCIR); typing your own values makes it Custom"></select></label><label class="fld"><span>Conductivity (mS/m)</span><input id="cSig" inputmode="decimal"></label><div class="slide"><label class="fld"><span>Ground εr</span><input id="cEps" inputmode="decimal"></label><input type="range" id="slEps" min="1" max="81" step="1" aria-label="Ground εr"></div><label class="fld"><span>Impedance over real ground</span><select id="cNf"><option value="sommerfeld">Sommerfeld (accurate, as NEC-2)</option><option value="complex">Complex image (fast approximation)</option><option value="perfect">Perfect mirror (as MININEC)</option></select></label></div></div></section>
       <section class="sec" data-sec="houses"><header><button type="button" class="sec-t">Buildings</button><button type="button" class="qm" popovertarget="h-obj">?</button><span class="sp"></span><button type="button" id="addHouse">Add house</button></header>
         <div class="pop" popover id="h-obj"><p class="hint">A house beside the antenna. X and Y are the centre of the footprint, Length runs along the ridge, Rotation turns the ridge away from the X axis. A metal roof is solved as a wire grid (mesh about λ/10 at the highest frequency or finer: 1 m suits HF); finer meshes are slower. Walls are shown for reference only: stone, brick and wood are not conductors, and a wire solver cannot model them. Metal gutters run along both eaves (not bonded to the roof); downpipes run from the gutter ends into the ground, each with an earth resistance (typically tens to hundreds of ohms at HF; 0 = perfect). If your downpipes end in plastic drains, choose None. Wiring or a steel frame can be drawn as wires. Add height lifts buildings too.</p></div>
         <div class="sec-b cards"><p class="none">No buildings.</p><table id="objTbl"><thead><tr><th>#</th><th>X</th><th>Y</th><th>Length</th><th>Width</th><th>Wall height</th><th>Ridge height</th><th>Rotation °</th><th>Roof</th><th>Mesh m</th><th>Gutters</th><th>Downpipes</th><th>Earth Ω</th><th></th></tr></thead><tbody></tbody></table></div></section>
@@ -5789,7 +5790,7 @@ function renderModelFields() {
   renderFeedFields(); renderXfmrFields(); renderTunerFields();
   $('#iT').value = m.ins.t || 0; $('#iEr').value = m.ins.er; $('#iTd').value = m.ins.tand; $('#iW').value = m.ins.wires || '';
   $('#sDm1').value = m.seg.dm1; $('#sDm2').value = m.seg.dm2; $('#sSc').value = m.seg.sc;
-  const gOn = m.ground.type > 0; $('#cHeight').disabled = !gOn; $('#cEps').disabled = m.ground.type !== 2; $('#cSig').disabled = $('#cSoil').disabled = m.ground.type !== 2;
+  const gOn = m.ground.type > 0; $('#cHeight').disabled = !gOn; $('#cEps').disabled = m.ground.type !== 2; $('#cSig').disabled = $('#cSoil').disabled = m.ground.type !== 2; slidesSync();
   $('#swFrom').value = $('#swFrom').value || '';
 }
 function setSweepDefaults() {
@@ -6077,7 +6078,7 @@ async function calculate(opts) {
     S.last = r;
     let now = null; try { now = JSON.stringify(numericModel()); } catch (e) { now = null; }
     S.dirty = now !== key;
-    if (!live) { S.history.unshift(r); if (S.history.length > 40) S.history.pop(); renderResults(); }
+    if (!live) { S.history.unshift(r); if (S.history.length > 40) S.history.pop(); } renderResults();
     renderReadout(); drawView(); drawPatterns(); drawSmith(); drawEdPolar();
     if (!live && !S.dirty) bandsAfter(r, model, key);
     const mirrorNote = r.ground === 2 && r.earthed && r.earthed.length ? ' · impedance over the perfect mirror because ' + r.earthed.slice(0, 4).map(w => 'w' + (w + 1)).join(', ') + (r.earthed.length > 4 ? ' …' : '') + (r.earthed.length > 1 ? ' touch' : ' touches') + ' the ground' : '';
@@ -7969,7 +7970,10 @@ $('#optStart').addEventListener('click', () => { if (!WB.opt) { WB.opt = true; s
    S.run = { num: numeric model at the start, own: S.model then, specs, got: results by step, w: worker };
    S.view = { at: step chosen, null while following the newest; shown: { step, model, r } in the panes now } */
 function asShown(draw) {
-  const p = S.view && S.view.shown; if (!p || S.view.on) return draw(!!p);
+  const p = S.view && S.view.shown;
+  // while a ground slider moves, the wires keep the colours of the latest result
+  if (!p && S.sliding && S.last && S.dirty) { S.dirty = false; try { return draw(false); } finally { S.dirty = true; } }
+  if (!p || S.view.on) return draw(!!p);
   const was = [S.model, S.last, S.dirty], sel = ED.sel; S.view.on = true;
   S.model = p.model; S.last = p.r; S.dirty = false; if (sel && !p.model.wires[sel.wire]) ED.sel = null;
   try { return draw(true); } finally { [S.model, S.last, S.dirty] = was; ED.sel = sel; if (S.view) S.view.on = false; }
@@ -8048,6 +8052,24 @@ $('#stepNext').onclick = () => { const p = S.opt.steps.find(x => x.at > +$('#ste
   cv.addEventListener('pointerdown', e => { if (e.button) return; cv.setPointerCapture(e.pointerId); go(e); });
   cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId)) go(e); });
 }
+
+/* sliders for the ground: the results follow while they move, and letting go counts as the edit */
+function slidesSync() {
+  if (S.sliding) return;
+  const g = S.model.ground, h = +g.height || 0, half = Math.min(80, 150 / (S.calcFreq || 14)), top = Math.ceil(U.out(Math.max(30, half, 1.5 * h)) / 10) * 10, s = $('#slHeight'), e = $('#slEps');
+  s.min = Math.min(0, Math.floor(U.out(h))); s.max = top; s.step = U.ft ? 0.5 : 0.1; s.value = U.out(h); s.disabled = $('#cHeight').disabled;
+  e.value = g.eps; e.disabled = $('#cEps').disabled;
+}
+[['#slHeight', '#cHeight', v => { S.model.ground.height = U.num(v) || 0; }], ['#slEps', '#cEps', v => { S.model.ground.eps = +v; $('#cSoil').value = String(soilIndex(S.model.ground)); }]].forEach(([sl, fld, put]) => {
+  $(sl).oninput = e => {
+    S.sliding = true; $(fld).value = e.target.value; put(e.target.value);
+    stepsEnd(); invalidateSweep(); staleBands(); S.dirty = true; clearTimeout(calcTimer); drawView();
+    if ($('#autoCalc').checked) calculate({ live: true });
+  };
+  $(sl).onchange = () => { S.sliding = false; changed(true); };
+  $(fld).addEventListener('input', slidesSync);
+});
+$('#cSoil').addEventListener('change', slidesSync);
 
 /* sweep: which charts are shown */
 $$('[data-chart]').forEach(c => {

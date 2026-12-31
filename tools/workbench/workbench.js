@@ -183,7 +183,10 @@ $('#optStart').addEventListener('click', () => { if (!WB.opt) { WB.opt = true; s
    S.run = { num: numeric model at the start, own: S.model then, specs, got: results by step, w: worker };
    S.view = { at: step chosen, null while following the newest; shown: { step, model, r } in the panes now } */
 function asShown(draw) {
-  const p = S.view && S.view.shown; if (!p || S.view.on) return draw(!!p);
+  const p = S.view && S.view.shown;
+  // while a ground slider moves, the wires keep the colours of the latest result
+  if (!p && S.sliding && S.last && S.dirty) { S.dirty = false; try { return draw(false); } finally { S.dirty = true; } }
+  if (!p || S.view.on) return draw(!!p);
   const was = [S.model, S.last, S.dirty], sel = ED.sel; S.view.on = true;
   S.model = p.model; S.last = p.r; S.dirty = false; if (sel && !p.model.wires[sel.wire]) ED.sel = null;
   try { return draw(true); } finally { [S.model, S.last, S.dirty] = was; ED.sel = sel; if (S.view) S.view.on = false; }
@@ -262,6 +265,24 @@ $('#stepNext').onclick = () => { const p = S.opt.steps.find(x => x.at > +$('#ste
   cv.addEventListener('pointerdown', e => { if (e.button) return; cv.setPointerCapture(e.pointerId); go(e); });
   cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId)) go(e); });
 }
+
+/* sliders for the ground: the results follow while they move, and letting go counts as the edit */
+function slidesSync() {
+  if (S.sliding) return;
+  const g = S.model.ground, h = +g.height || 0, half = Math.min(80, 150 / (S.calcFreq || 14)), top = Math.ceil(U.out(Math.max(30, half, 1.5 * h)) / 10) * 10, s = $('#slHeight'), e = $('#slEps');
+  s.min = Math.min(0, Math.floor(U.out(h))); s.max = top; s.step = U.ft ? 0.5 : 0.1; s.value = U.out(h); s.disabled = $('#cHeight').disabled;
+  e.value = g.eps; e.disabled = $('#cEps').disabled;
+}
+[['#slHeight', '#cHeight', v => { S.model.ground.height = U.num(v) || 0; }], ['#slEps', '#cEps', v => { S.model.ground.eps = +v; $('#cSoil').value = String(soilIndex(S.model.ground)); }]].forEach(([sl, fld, put]) => {
+  $(sl).oninput = e => {
+    S.sliding = true; $(fld).value = e.target.value; put(e.target.value);
+    stepsEnd(); invalidateSweep(); staleBands(); S.dirty = true; clearTimeout(calcTimer); drawView();
+    if ($('#autoCalc').checked) calculate({ live: true });
+  };
+  $(sl).onchange = () => { S.sliding = false; changed(true); };
+  $(fld).addEventListener('input', slidesSync);
+});
+$('#cSoil').addEventListener('change', slidesSync);
 
 /* sweep: which charts are shown */
 $$('[data-chart]').forEach(c => {

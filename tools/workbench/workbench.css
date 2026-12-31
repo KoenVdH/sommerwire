@@ -39,6 +39,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 .sec-b { padding: 2px 4px 14px 12px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .wb .fg { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 8px 12px; align-items: end; }
 .wb .fg .fld:has(select) { grid-column: span 2; } .wb .fg .fld:has(#bAx, #cGround, #xStack, #xMix) { grid-column: auto; } .wb .fg .fld:has(#oFreqs) { grid-column: span 2; }
+.wb .fg .slide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 12px; align-items: end; } .slide > input[type="range"] { width: 100%; margin: 0 0 6px; accent-color: var(--accent); }
 .wb .fld { min-width: 0; } .wb .fg .fld input, .wb .fg .fld select, #left .fld input:not([type="checkbox"]), #left .fld select, .pop .fld input:not([type="checkbox"]) { width: 100%; min-width: 0; max-width: none; padding: 4px 7px; }
 #runbar .fld input[type="checkbox"], .wb .fld.chk input { width: auto; }
 .wb .fld.note { margin: 0; } .wb .fld.note textarea { min-height: 3.2em; height: 3.9em; } .wb .fld select { font-family: var(--f-body); }

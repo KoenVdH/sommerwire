@@ -90,6 +90,9 @@ function build() {
   swap("  renderVars(); renderOptTable(); drawOpt();\n}", "  stepsNew(); renderVars(); renderOptTable(); drawOpt();\n}");
   swap("  const b = S.opt.best; if (!b) return;", "  const b = stepNow() || S.opt.best; if (!b) return;");
   swap("$('#optApply').disabled = !S.opt.best;", "$('#optApply').disabled = !S.opt.best; stepsDone();");
+  // the ground sliders follow their fields, and a live result reaches the losses too
+  swap("$('#cSig').disabled = $('#cSoil').disabled = m.ground.type !== 2;", "$('#cSig').disabled = $('#cSoil').disabled = m.ground.type !== 2; slidesSync();");
+  swap("if (S.history.length > 40) S.history.pop(); renderResults(); }", "if (S.history.length > 40) S.history.pop(); } renderResults();");
   app = app.split("'sw-spin'").join("'sw-wb-spin'");
 
   const src = f => { const t = read(f); if (/<\/script/i.test(t)) fail(f + ' contains </script'); return t.trimEnd(); };
