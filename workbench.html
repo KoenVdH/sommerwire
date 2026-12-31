@@ -353,11 +353,11 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #left #varTbl td.n { width: auto; color: var(--ink); font-family: var(--f-body); font-size: 12.5px; white-space: nowrap; } #left #varTbl :is(td.now, td.best) { padding: 3px 5px; font-size: 12.5px; }
 #left #goalTbl td { height: 24px; } #left #goalTbl td input { padding: 2px 5px; }
 .pk { display: none; } #left td.picked { background: color-mix(in srgb, var(--trace2) 16%, transparent); }
-.pick #left td:has(> .pk) { position: relative; } .pick #left td:has(> .pk) > input { padding-right: 17px; }
-.wb.pick .pk { display: block; position: absolute; right: 3px; top: 50%; width: 12px; height: 12px; margin-top: -6px; padding: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--panel); opacity: 0.75; }
+.pick #left td:has(> .pk) { position: relative; } .pick #left td:has(> .pk) > input { padding-left: 19px; }
+.wb.pick .pk { display: block; position: absolute; left: 4px; top: 50%; width: 12px; height: 12px; margin-top: -6px; padding: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--panel); opacity: 0.75; }
 .wb.pick .pk:hover { border-color: var(--trace2); opacity: 1; } .wb.pick .pk[aria-pressed="true"] { background: var(--trace2); border-color: var(--trace2); opacity: 1; }
-.pick .cards td > .pk { top: auto; bottom: 8px; margin: 0; } .pick #left #wireTbl td.n { padding-right: 19px; }
-.pick #left #wireTbl td:has(> .pk) > input { padding: 4px 13px 4px 3px; } .pick #left #wireTbl td:not(.n) > .pk { width: 10px; height: 10px; margin-top: -5px; right: 2px; } .pick #wireTbl :is(th:nth-child(8), th:nth-child(9)) { width: 44px; } .pick #wireTbl :is(td:nth-child(8), td:nth-child(9)) > input { min-width: 0; }
+.pick .cards td > .pk { top: auto; bottom: 8px; margin: 0; } .pick #left #wireTbl td.n { padding-left: 19px; }
+.pick #left #wireTbl td:has(> .pk) > input { padding: 4px 1px 4px 15px; } .pick #left #wireTbl td:not(.n) > .pk { width: 10px; height: 10px; margin-top: -5px; left: 2px; } .pick #wireTbl th:nth-child(n+2):nth-child(-n+7) { padding-left: 15px; } .pick #wireTbl th:first-child { padding-left: 19px; } .pick #left #wireTbl td:nth-child(n+2):nth-child(-n+8) { border-left: 1px solid var(--line); } .pick #wireTbl :is(th:nth-child(8), th:nth-child(9)) { width: 44px; } .pick #wireTbl :is(td:nth-child(8), td:nth-child(9)) > input { min-width: 0; }
 
 /* ---- splitters ---- */
 .split { background: var(--line); position: relative; touch-action: none; z-index: 3; }
