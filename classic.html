@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sommerwire</title>
+<title>Sommerwire Classic</title>
 <link rel="icon" href="brand/icon.svg" type="image/svg+xml">
 <script>
 // day or night colours chosen in the header, kept in this browser; without a choice the system setting decides
@@ -55,6 +55,7 @@ header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px
 .brand h1 { font-family: var(--f-body); font-weight: 700; font-size: 21px; letter-spacing: 0.16em; text-transform: uppercase; margin: 0; line-height: 1.1; color: var(--logo-a); background: linear-gradient(100deg, var(--logo-a), var(--logo-b)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .prefs { display: flex; gap: 8px; align-items: end; }
 .prefs .fld > span { font-size: 10.5px; }
+.other { padding: 4px 2px; color: var(--accent); font-size: 12.5px; white-space: nowrap; }
 .prefs select { width: auto; padding: 3px 6px; font-family: var(--f-body); font-size: 12.5px; }
 #prefBeta { padding: 3px 8px; font-family: var(--f-body); font-size: 12.5px; white-space: nowrap; }
 #prefBeta[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -277,6 +278,7 @@ footer a { color: var(--accent); }
     <div class="prefs">
       <label class="fld"><span>Units</span><select id="prefUnits" title="Lengths shown and typed in metres or feet; files and links stay in metres"><option value="m">Metres</option><option value="ft">Feet</option></select></label>
       <label class="fld"><span>Colours</span><select id="prefTheme" title="Day or night colours, or follow the system setting"><option value="auto">Auto</option><option value="light">Day</option><option value="dark">Night</option></select></label>
+      <a class="other" href="index.html?workbench" target="_blank" rel="noopener" title="The full-screen interface for a computer monitor, in a new tab; this design stays open here">Workbench</a>
       <button type="button" id="prefBeta" aria-pressed="false" title="Features still being tested: wires in the soil (buried radials, ground rods). Off by default; kept in this browser">Beta features: off</button>
     </div>
     <div class="toolbar">
@@ -4239,7 +4241,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '1.22.0', SW_DATE = '2026-12-31';
+const SW_VERSION = '2.0.0', SW_DATE = '2027-01-01';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

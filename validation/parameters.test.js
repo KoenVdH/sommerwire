@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const test = require('node:test');
 require('../engine.js');
 
-const html = readFileSync(require.resolve('../index.html'), 'utf8');
+const html = readFileSync(require.resolve('../classic.html'), 'utf8');
 const scaleExpr = new Function(html.slice(html.indexOf('const SCALE_FUNCS'), html.indexOf('// the design parameters of the model')) + '\nreturn scaleExpr;')();
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, a + ' vs ' + b);
 const FT = 0.3048;

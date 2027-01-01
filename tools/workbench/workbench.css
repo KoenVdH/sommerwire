@@ -205,3 +205,6 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 #statusbar { max-width: none; display: flex; align-items: center; gap: 14px; padding: 2px 12px; min-height: 27px; background: var(--panel); border-top: 1px solid var(--line); min-width: 0; }
 #statusbar .status { flex-wrap: nowrap; white-space: nowrap; } #statusbar .shared-note { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #warnBtn { color: var(--warn); border-color: currentColor; padding: 0 9px; font-size: 12px; max-width: 55vw; overflow: hidden; text-overflow: ellipsis; }
+
+#bar .ver { white-space: nowrap; }
+@media (max-width: 1400px) { #bar #exampleSel { width: 130px; } }

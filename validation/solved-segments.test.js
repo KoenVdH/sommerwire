@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const test = require('node:test');
 require('../engine.js');
 
-const html = readFileSync(require.resolve('../index.html'), 'utf8');
+const html = readFileSync(require.resolve('../classic.html'), 'utf8');
 const src = new Function(html.slice(html.indexOf('const WORKER_SRC ='), html.indexOf('let worker =')) + '\nreturn WORKER_SRC;')();
 function calculate(model) {
   let reply;

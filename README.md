@@ -78,17 +78,19 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   `R/4` means the same quarter wave in both), and light, dark or automatic colours. Both choices stay in your browser.
 - A complete **Help** tab: how to use everything, the physics behind each model, sources, validation, limitations
   and open questions.
-- **Workbench** (`workbench.html`, new): the same program laid out as a full-screen application for a wide monitor, with the
+- **Workbench** (`index.html`, the default page since version 2): a full-screen application for a wide monitor, with the
   input on the left and all results on the right. Up to three designs, A, B and C, each with inputs of its own, are
-  compared in the same panes. It is built from `index.html` and `tools/workbench/` with
-  `node tools/make_workbench.js`; run that after changing either, or the engine.
+  compared in the same panes. It is built from `classic.html` and `tools/workbench/` with
+  `node tools/make_workbench.js`; run that after changing either, or the engine, and do not edit `index.html` itself.
+- **Classic page** (`classic.html`): the page with tabs that was the interface up to version 1, with the same calculations. Phones
+  get this page, as the workbench needs a wide screen; `index.html?workbench` opens the workbench there too.
 
 **Try it online:** <https://www.sommerwire.com>
 
 ## Running it
 
-Sommerwire is plain HTML and JavaScript with no build step and no dependencies. It loads its engine into Web
-Workers, so it must be served over HTTP rather than opened as a file (`workbench.html` carries the engine inside and also opens from disk):
+Sommerwire is plain HTML and JavaScript with no dependencies. `index.html` carries the engine inside and can be opened from
+disk. `classic.html` loads its engine into Web Workers, so it must be served over HTTP:
 
 ```bash
 python3 -m http.server 8000
@@ -165,9 +167,11 @@ Help tab lists these and the open questions in full.
 ## Repository layout
 
 ```
-index.html           the application, with engine.js, structgen.js, hexgen.js, startgen.js and help.html beside it
+index.html           the workbench, built by tools/make_workbench.js
+classic.html         the classic page, with engine.js, structgen.js, hexgen.js, startgen.js and help.html beside it
+workbench.html       sends the first address of the workbench to index.html
 brand/               logo and icon (light, dark and auto-switching SVG)
-tools/               make_logo.py, which generates the logo files
+tools/               make_logo.py, which generates the logo files, and make_workbench.js with workbench/, which build index.html
 models/              example model files (.maa)
 validation/nec2c/    comparison with NEC-2: decks, outputs, scripts
 ```

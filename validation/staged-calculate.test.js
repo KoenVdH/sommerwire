@@ -35,7 +35,7 @@ for (const at of ['antenna', 'radio']) {
 }
 
 test('the worker posts the impedance first, then the whole result', () => {
-  const html = readFileSync(require.resolve('../index.html'), 'utf8');
+  const html = readFileSync(require.resolve('../classic.html'), 'utf8');
   const src = html.match(/const WORKER_SRC = `([\s\S]*?)`;/)[1];
   const msgs = [], self = { postMessage: x => msgs.push(x) };
   new Function('self', 'MM', src)(self, MM);

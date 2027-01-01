@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 require('../engine.js');
-const html = readFileSync(require.resolve('../index.html'), 'utf8');
+const html = readFileSync(require.resolve('../classic.html'), 'utf8');
 
 const base = {
   name: 'Bands', freq: 7.1, z0: 50, seg: { dm1: 400, dm2: 40, sc: 2, ec: 1 }, comment: 'Keep this note.', material: 1,

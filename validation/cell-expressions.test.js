@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const test = require('node:test');
 require('../engine.js');
 
-const html = readFileSync(require.resolve('../index.html'), 'utf8');
+const html = readFileSync(require.resolve('../classic.html'), 'utf8');
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, a + ' vs ' + b);
 const part = (from, to) => { const i = html.indexOf(from), j = html.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return html.slice(i, j); };
 // numericModel, maaFile and the parameter rows of the page, on a model of the test
