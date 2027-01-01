@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sommerwire Classic</title>
+<title>sommerwire.com classic</title>
 <link rel="icon" href="brand/icon.svg" type="image/svg+xml">
 <script>
 // day or night colours chosen in the header, kept in this browser; without a choice the system setting decides
@@ -274,7 +274,7 @@ footer a { color: var(--accent); }
   <path class="sw-gnd" d="M2.00,86.00 L118.00,86.00" stroke-width="2.40" stroke-linecap="round"/>
   <g opacity="0.28" stroke="url(#swhg)" stroke-width="5.00" stroke-linecap="round" fill="none"><path d="M41.00,86.00 A19.00,19.00 0 0 0 52.50,103.46 M67.50,103.46 A19.00,19.00 0 0 0 79.00,86.00 M30.00,86.00 A30.00,30.00 0 0 0 52.50,115.05 M67.50,115.05 A30.00,30.00 0 0 0 90.00,86.00"/><path d="M60.00,90.00 L60.00,114.00" stroke-dasharray="4.00 5.00"/></g>
   <g stroke="url(#swhg)" stroke-width="5.00" stroke-linecap="round" fill="none"><path d="M41.00,86.00 A19.00,19.00 0 0 1 52.50,68.54 M67.50,68.54 A19.00,19.00 0 0 1 79.00,86.00 M30.00,86.00 A30.00,30.00 0 0 1 52.50,56.95 M67.50,56.95 A30.00,30.00 0 0 1 90.00,86.00 M19.00,86.00 A41.00,41.00 0 0 1 52.50,45.69 M67.50,45.69 A41.00,41.00 0 0 1 101.00,86.00 M8.00,86.00 A52.00,52.00 0 0 1 52.50,34.54 M67.50,34.54 A52.00,52.00 0 0 1 112.00,86.00"/><path d="M60.00,86.00 L60.00,30.00"/><circle cx="60.00" cy="23.50" r="6.00"/></g>
-</svg><div class="brand-text"><h1>Sommerwire</h1><span>Wire Antenna Modeler</span><small class="ver" id="swVer"></small></div></div>
+</svg><div class="brand-text"><h1>sommerwire.com</h1><span>Wire Antenna Modeler</span><small class="ver" id="swVer"></small></div></div>
     <div class="prefs">
       <label class="fld"><span>Units</span><select id="prefUnits" title="Lengths shown and typed in metres or feet; files and links stay in metres"><option value="m">Metres</option><option value="ft">Feet</option></select></label>
       <label class="fld"><span>Colours</span><select id="prefTheme" title="Day or night colours, or follow the system setting"><option value="auto">Auto</option><option value="light">Day</option><option value="dark">Night</option></select></label>
@@ -4230,7 +4230,7 @@ $('#shareCopy').onclick = () => {
   navigator.clipboard.writeText(t.value).then(() => $('#shareMsg').textContent = 'Copied.', () => { t.focus(); t.select(); $('#shareMsg').textContent = 'Press Ctrl+C or ⌘C to copy the selected link.'; });
 };
 $('#shareNative').onclick = () => {
-  navigator.share({ title: 'Sommerwire: ' + (String(S.model.name || '').trim() || 'antenna'), url: $('#shareUrl').value }).catch(e => { if (!e || e.name !== 'AbortError') $('#shareMsg').textContent = 'Sharing is not available here; use Copy link.'; });
+  navigator.share({ title: 'sommerwire.com: ' + (String(S.model.name || '').trim() || 'antenna'), url: $('#shareUrl').value }).catch(e => { if (!e || e.name !== 'AbortError') $('#shareMsg').textContent = 'Sharing is not available here; use Copy link.'; });
 };
 $('#shareClose').onclick = () => $('#shareDlg').close();
 // a share link pasted into the address bar of an open page changes only the part after #: open it too
@@ -4241,7 +4241,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '2.0.0', SW_DATE = '2027-01-01';
+const SW_VERSION = '2.0.1', SW_DATE = '2027-01-01';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,

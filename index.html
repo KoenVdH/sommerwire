@@ -6,7 +6,7 @@
 <script>
 if (matchMedia('(max-width: 999px)').matches && screen.width < 1000 && !/[?&]workbench\b/.test(location.search)) location.replace('classic.html' + location.search + location.hash);
 </script>
-<title>Sommerwire</title>
+<title>sommerwire.com</title>
 <link rel="icon" href="brand/icon.svg" type="image/svg+xml">
 <script>
 // day or night colours chosen in the header, kept in this browser; without a choice the system setting decides
@@ -483,15 +483,16 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 
 #bar .ver { white-space: nowrap; }
 @media (max-width: 1400px) { #bar #exampleSel { width: 130px; } }
+@media (max-width: 1330px) { #bar .ver { display: none; } #bar .brand h1 { letter-spacing: 0.1em; } #bar #exampleSel { width: 110px; } }
 </style>
 
 <body class="wb">
 <header id="bar">
-  <div class="brand" title="Sommerwire, Wire Antenna Modeler"><svg class="brand-mark" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="swhg" gradientUnits="userSpaceOnUse" x1="10" y1="10" x2="110" y2="100"><stop offset="0" style="stop-color:var(--logo-a)"/><stop offset="1" style="stop-color:var(--logo-b)"/></linearGradient></defs>
+  <div class="brand" title="sommerwire.com, Wire Antenna Modeler"><svg class="brand-mark" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="swhg" gradientUnits="userSpaceOnUse" x1="10" y1="10" x2="110" y2="100"><stop offset="0" style="stop-color:var(--logo-a)"/><stop offset="1" style="stop-color:var(--logo-b)"/></linearGradient></defs>
   <path class="sw-gnd" d="M2.00,86.00 L118.00,86.00" stroke-width="2.40" stroke-linecap="round"/>
   <g opacity="0.28" stroke="url(#swhg)" stroke-width="5.00" stroke-linecap="round" fill="none"><path d="M41.00,86.00 A19.00,19.00 0 0 0 52.50,103.46 M67.50,103.46 A19.00,19.00 0 0 0 79.00,86.00 M30.00,86.00 A30.00,30.00 0 0 0 52.50,115.05 M67.50,115.05 A30.00,30.00 0 0 0 90.00,86.00"/><path d="M60.00,90.00 L60.00,114.00" stroke-dasharray="4.00 5.00"/></g>
   <g stroke="url(#swhg)" stroke-width="5.00" stroke-linecap="round" fill="none"><path d="M41.00,86.00 A19.00,19.00 0 0 1 52.50,68.54 M67.50,68.54 A19.00,19.00 0 0 1 79.00,86.00 M30.00,86.00 A30.00,30.00 0 0 1 52.50,56.95 M67.50,56.95 A30.00,30.00 0 0 1 90.00,86.00 M19.00,86.00 A41.00,41.00 0 0 1 52.50,45.69 M67.50,45.69 A41.00,41.00 0 0 1 101.00,86.00 M8.00,86.00 A52.00,52.00 0 0 1 52.50,34.54 M67.50,34.54 A52.00,52.00 0 0 1 112.00,86.00"/><path d="M60.00,86.00 L60.00,30.00"/><circle cx="60.00" cy="23.50" r="6.00"/></g>
-</svg><h1>Sommerwire</h1><small class="ver" id="swVer"></small></div>
+</svg><h1>sommerwire.com</h1><small class="ver" id="swVer"></small></div>
   <div class="tools"><button type="button" id="newBtn" title="Start a new design">New</button><select id="exampleSel" aria-label="Load an example antenna">
         <option value="">Examples…</option>
       </select>
@@ -751,7 +752,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
 
 <aside id="helpBox" hidden aria-label="Help"><header><b>Help</b><span class="sp"></span><a href="help.html" target="_blank" rel="noopener">Open in its own tab</a><button type="button" id="helpClose" aria-label="Close help">×</button></header><p class="hint">Written for the classic page: its Geometry, Calculate, Far field and Sweep tabs are the sections and panes you see here.</p><iframe title="Sommerwire help" id="helpFrame"></iframe></aside>
 
-<dialog id="aboutDlg"><form method="dialog"><div class="btns"><h2>About Sommerwire</h2><span class="sp"></span><button value="close">Close</button></div></form>
+<dialog id="aboutDlg"><form method="dialog"><div class="btns"><h2>About sommerwire.com</h2><span class="sp"></span><button value="close">Close</button></div></form>
   <div class="card" id="feedbackBox">
       
       <p>Sommerwire is open source: free software under the <a href="https://github.com/KoenVdH/sommerwire/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>. All of it, the solver, this page, the help and the validation tests, is on GitHub at <a href="https://github.com/KoenVdH/sommerwire" target="_blank" rel="noopener">github.com/KoenVdH/sommerwire</a>, where anyone can read how a number is calculated, run it on their own computer or change it.</p>
@@ -8851,7 +8852,7 @@ $('#shareCopy').onclick = () => {
   navigator.clipboard.writeText(t.value).then(() => $('#shareMsg').textContent = 'Copied.', () => { t.focus(); t.select(); $('#shareMsg').textContent = 'Press Ctrl+C or ⌘C to copy the selected link.'; });
 };
 $('#shareNative').onclick = () => {
-  navigator.share({ title: 'Sommerwire: ' + (String(S.model.name || '').trim() || 'antenna'), url: $('#shareUrl').value }).catch(e => { if (!e || e.name !== 'AbortError') $('#shareMsg').textContent = 'Sharing is not available here; use Copy link.'; });
+  navigator.share({ title: 'sommerwire.com: ' + (String(S.model.name || '').trim() || 'antenna'), url: $('#shareUrl').value }).catch(e => { if (!e || e.name !== 'AbortError') $('#shareMsg').textContent = 'Sharing is not available here; use Copy link.'; });
 };
 $('#shareClose').onclick = () => $('#shareDlg').close();
 // a share link pasted into the address bar of an open page changes only the part after #: open it too
@@ -8862,7 +8863,7 @@ addEventListener('hashchange', () => {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '2.0.0', SW_DATE = '2027-01-01';
+const SW_VERSION = '2.0.1', SW_DATE = '2027-01-01';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
