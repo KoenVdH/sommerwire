@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
-const html = readFileSync(require.resolve('../index.html'), 'utf8');
+const html = readFileSync(require.resolve('../classic.html'), 'utf8');
 function section(start, end) {
   const i = html.indexOf(start), j = html.indexOf(end, i);
   assert.ok(i >= 0 && j > i);

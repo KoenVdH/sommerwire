@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-/* Builds workbench.html, the full-screen interface, from index.html and tools/workbench/.
+/* Builds index.html, the full-screen interface, from classic.html and tools/workbench/.
  *
- *   node tools/make_workbench.js            write workbench.html
- *   node tools/make_workbench.js --check    exit 1 when workbench.html is out of date
+ *   node tools/make_workbench.js            write index.html
+ *   node tools/make_workbench.js --check    exit 1 when index.html is out of date
  *
- * The calculations, tables, plots and files are those of index.html, taken from it at build time, so a fix there reaches
+ * The calculations, tables, plots and files are those of classic.html, taken from it at build time, so a fix there reaches
  * the workbench with the next build. tools/workbench/ holds only what differs:
- *   layout.html    the arrangement; {{...}} pulls a piece of index.html in (see `pieces` below)
- *   workbench.css  added after the styles of index.html
- *   workbench.js   panes, splitters and pop-ups; takes the place of the tab code of index.html
- * The engine is put inside the page, so that workbench.html also runs at full speed, with its background workers, when
+ *   layout.html    the arrangement; {{...}} pulls a piece of classic.html in (see `pieces` below)
+ *   workbench.css  added after the styles of classic.html
+ *   workbench.js   panes, splitters and pop-ups; takes the place of the tab code of classic.html
+ * The engine is put inside the page, so that index.html also runs at full speed, with its background workers, when
  * it is opened straight from disk (file://), where a page may not fetch its neighbours.
  */
 const { readFileSync, writeFileSync } = require('node:fs');
@@ -17,17 +17,23 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const read = f => readFileSync(path.join(ROOT, f), 'utf8');
 
+// a phone gets the classic page, with the shared model in the address; index.html?workbench stays here
+const PHONE = `<script>
+if (matchMedia('(max-width: 999px)').matches && screen.width < 1000 && !/[?&]workbench\\b/.test(location.search)) location.replace('classic.html' + location.search + location.hash);
+</script>
+`;
+
 function build() {
-  const index = read('index.html');
+  const classic = read('classic.html');
   const fail = msg => { throw new Error('make_workbench: ' + msg); };
   const between = (a, b, from = 0) => {
-    const i = index.indexOf(a, from), j = index.indexOf(b, i + a.length);
-    if (i < 0 || j < 0) fail('not found in index.html: ' + a);
-    return index.slice(i + a.length, j);
+    const i = classic.indexOf(a, from), j = classic.indexOf(b, i + a.length);
+    if (i < 0 || j < 0) fail('not found in classic.html: ' + a);
+    return classic.slice(i + a.length, j);
   };
-  const styleEnd = index.indexOf('</style>');
+  const styleEnd = classic.indexOf('</style>');
   const appTag = '<script src="startgen.js"></script>\n<script>';
-  const body = index.slice(styleEnd, index.indexOf('<script src="engine.js">'));
+  const body = classic.slice(styleEnd, classic.indexOf('<script src="engine.js">'));
 
   // the element that starts at i, up to its own closing tag
   const element = i => {
@@ -38,7 +44,7 @@ function build() {
     return fail('unclosed <' + tag + '>');
   };
   const at = (needle, open, what) => {
-    const i = body.indexOf(needle); if (i < 0) fail(what + ' not found in index.html');
+    const i = body.indexOf(needle); if (i < 0) fail(what + ' not found in classic.html');
     return body.lastIndexOf(open, i);
   };
   const used = new Set();
@@ -58,9 +64,9 @@ function build() {
     used.add(all); return pieces[kind](x);
   });
 
-  // the application code, with the few places that know about the tabs of index.html
-  let app = index.slice(index.indexOf(appTag) + appTag.length, index.lastIndexOf('</script>'));
-  const swap = (a, b) => { if (app.split(a).length !== 2) fail('expected once in index.html: ' + a.slice(0, 80)); app = app.replace(a, () => b); };
+  // the application code, with the few places that know about the tabs of classic.html
+  let app = classic.slice(classic.indexOf(appTag) + appTag.length, classic.lastIndexOf('</script>'));
+  const swap = (a, b) => { if (app.split(a).length !== 2) fail('expected once in classic.html: ' + a.slice(0, 80)); app = app.replace(a, () => b); };
   const tabs = '/* ---------------- tabs ---------------- */', opt = '/* ---------------- optimizer ---------------- */';
   const i = app.indexOf(tabs), j = app.indexOf(opt); if (i < 0 || j < i) fail('tab code not found');
   app = app.slice(0, i) + read('tools/workbench/workbench.js').trimEnd() + '\n\n' + app.slice(j);
@@ -116,10 +122,10 @@ function build() {
   app = app.split("'sw-spin'").join("'sw-wb-spin'");
 
   const src = f => { const t = read(f); if (/<\/script/i.test(t)) fail(f + ' contains </script'); return t.trimEnd(); };
-  let page = '<!DOCTYPE html>\n<html lang="en">\n<!-- Generated by tools/make_workbench.js from index.html and tools/workbench/: change those, then build again. -->\n' +
-    index.slice(0, styleEnd).replace(/<title>[^<]*/, '<title>Sommerwire Workbench').replace(/<meta name="claude:[^>]*>\n/, '').trimEnd() + '\n\n/* ---- workbench ---- */\n' + read('tools/workbench/workbench.css').trimEnd() + '\n</style>\n\n' +
+  let page = '<!DOCTYPE html>\n<html lang="en">\n<!-- Generated by tools/make_workbench.js from classic.html and tools/workbench/: change those, then build again. -->\n' +
+    classic.slice(0, styleEnd).replace(/<title>[^<]*/, '<title>Sommerwire').replace('<title>', () => PHONE + '<title>').replace(/<meta name="claude:[^>]*>\n/, '').trimEnd() + '\n\n/* ---- workbench ---- */\n' + read('tools/workbench/workbench.css').trimEnd() + '\n</style>\n\n' +
     layout.trimEnd() + '\n\n';
-  // texts that point to a tab of index.html
+  // texts that point to a tab of classic.html
   const where = [
     [/Unun or balun<\/i> on the Calculate tab/g, 'Unun or balun</i> under Station'],
     [/(unun or balun|unun or balun design|Feed line|SWR reference|reference impedance is set) on the Calculate tab/gi, '$1 under Station'],
@@ -147,7 +153,7 @@ function build() {
   // every element the code looks up when it starts must be in the layout
   const ids = new Set([...page.matchAll(/ id="([\w-]+)"/g)].map(m => m[1]));
   const missing = [...body.matchAll(/ id="([\w-]+)"/g)].map(m => m[1]).filter(x => !ids.has(x) && new RegExp("['\"`]#" + x + "\\b").test(app));
-  if (missing.length) fail('in index.html but not in the workbench: ' + missing.join(', '));
+  if (missing.length) fail('in classic.html but not in the workbench: ' + missing.join(', '));
 
   return page + '<script id="srcEngine">\n' + src('engine.js') + '\n</script>\n<script>\n' + src('hexgen.js') + '\n</script>\n<script>\n' + src('structgen.js') +
     '\n</script>\n<script id="srcStartgen">\n' + src('startgen.js') + '\n</script>\n<script>' + app + '</script>\n</body>\n</html>\n';
@@ -155,9 +161,9 @@ function build() {
 
 module.exports = { build };
 if (require.main === module) {
-  const out = build(), file = path.join(ROOT, 'workbench.html');
+  const out = build(), file = path.join(ROOT, 'index.html');
   if (process.argv.includes('--check')) {
     let now = ''; try { now = readFileSync(file, 'utf8'); } catch (e) { /* not built yet */ }
-    if (now !== out) { console.error('workbench.html is out of date: run node tools/make_workbench.js'); process.exit(1); }
-  } else { writeFileSync(file, out); console.log('workbench.html, ' + out.length + ' characters'); }
+    if (now !== out) { console.error('index.html is out of date: run node tools/make_workbench.js'); process.exit(1); }
+  } else { writeFileSync(file, out); console.log('index.html, ' + out.length + ' characters'); }
 }

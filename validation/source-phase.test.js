@@ -37,6 +37,6 @@ test('a wire drawn top to bottom, fed with the voltage reversed, has the same cu
 });
 
 test('the Calculate tab offers the reference choice and both columns', () => {
-  const html = readFileSync(require.resolve('../index.html'), 'utf8');
+  const html = readFileSync(require.resolve('../classic.html'), 'utf8');
   for (const t of ['id="phRef"', '|I| rel</th>', 'Phase °</th>']) assert.ok(html.includes(t), t);
 });

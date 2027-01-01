@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 require('../engine.js');
 
-const html = readFileSync(require.resolve('../index.html'), 'utf8');
+const html = readFileSync(require.resolve('../classic.html'), 'utf8');
 function section(start, end) {
   const i = html.indexOf(start), j = html.indexOf(end, i);
   assert.ok(i >= 0 && j > i, start);

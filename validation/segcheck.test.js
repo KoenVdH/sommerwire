@@ -23,7 +23,7 @@ test('a 10 m dipole at 14.15 MHz: 8 to 16 segments, as in PR #26', () => {
 });
 
 test('the worker runs the check', () => {
-  const html = readFileSync(require.resolve('../index.html'), 'utf8');
+  const html = readFileSync(require.resolve('../classic.html'), 'utf8');
   const src = html.match(/const WORKER_SRC = `([\s\S]*?)`;/)[1];
   let reply; const self = { postMessage: x => { reply = x; } };
   new Function('self', 'MM', src)(self, MM);

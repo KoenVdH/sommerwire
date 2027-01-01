@@ -60,7 +60,7 @@ test('not defined with transmission lines or two sources on one gap: a note inst
 });
 
 test('Calculate sends the matrix to the page, the sweep does not compute it', () => {
-  const html = readFileSync(require.resolve('../index.html'), 'utf8');
+  const html = readFileSync(require.resolve('../classic.html'), 'utf8');
   const src = html.match(/const WORKER_SRC = `([\s\S]*?)`;/)[1];
   const msgs = [], self = { postMessage: x => msgs.push(x) };
   new Function('self', 'MM', src)(self, MM);
