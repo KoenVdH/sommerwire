@@ -74,6 +74,8 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
   and everything that uses it follows. The
   optimizer can vary them, so a whole design is tuned through a few numbers and stays symmetric. Saved in `.maa`
   files and share links, which MMANA-GAL still opens as plain numbers.
+- **Installable, works offline**: Chrome and Edge offer to install the site as an app from the address bar; after one visit
+  it also opens without internet (`manifest.webmanifest`, `sw.js`). A new page or script file goes in the list in `sw.js`.
 - **Metres or feet, day or night**: lengths shown and typed in metres or feet (files and links stay in metres;
   `R/4` means the same quarter wave in both), and light, dark or automatic colours. Both choices stay in your browser.
 - A complete **Help** tab: how to use everything, the physics behind each model, sources, validation, limitations
