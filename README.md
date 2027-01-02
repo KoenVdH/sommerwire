@@ -39,6 +39,8 @@ Sommerwire was made by **ON9PK Koen Van den Heuvel** with the help of Claude Opu
 - **Far field**: azimuth and elevation plots, horizontal/vertical/total polarization, a rotatable 3D pattern, and gain
   at takeoff angles line by line: RDF, mean gain for DX (5–30°) and NVIS (60–90°), over a window of your own
   (elevations, optionally azimuths), and at elevations you choose.
+- **World map**: the azimuth plot over a map centred on your location (detected, or typed as a QTH locator or coordinates), turned the
+  way your antenna stands, with the bearing, distance and gain of the place you point at. The location stays in your browser.
 - **Antenna efficiency**: radiated share of the feed-point power, with the losses in wires, insulation, each load,
   transmission lines and the ground (checked against NEC-2); also over a frequency sweep.
 - **Feed line from the radio**: a coax library (RG-58 to Ecoflex 15) or your own cable; impedance, SWR and system
@@ -168,10 +170,11 @@ Help tab lists these and the open questions in full.
 
 ```
 index.html           the workbench, built by tools/make_workbench.js
-classic.html         the classic page, with engine.js, structgen.js, hexgen.js, startgen.js and help.html beside it
+classic.html         the classic page, with engine.js, structgen.js, hexgen.js, worldmap.js, startgen.js and help.html beside it
 workbench.html       sends the first address of the workbench to index.html
 brand/               logo and icon (light, dark and auto-switching SVG)
-tools/               make_logo.py, which generates the logo files, and make_workbench.js with workbench/, which build index.html
+tools/               make_logo.py, which generates the logo files, and make_workbench.js with workbench/, which build index.html,
+                     and make_worldmap.js, which packs the map data into worldmap.js
 models/              example model files (.maa)
 validation/nec2c/    comparison with NEC-2: decks, outputs, scripts
 ```
@@ -181,7 +184,8 @@ validation/nec2c/    comparison with NEC-2: decks, outputs, scripts
 Sommerwire was written from published methods; no code from MMANA-GAL, MININEC or NEC was used. It builds on the
 work behind MININEC (Julian, Logan and Rockway), NEC-2 (Burke and Poggio), Sommerfeld's half-space solution, and
 MMANA-GAL, whose `.maa` format it shares. The hexbeam example follows Steve Hunt G3TXQ's broadband design, and the Moxon
-rectangle of the New dialog L. B. Cebik W4RNL's dimension formulas.
+rectangle of the New dialog L. B. Cebik W4RNL's dimension formulas. The world map is made with
+[Natural Earth](https://www.naturalearthdata.com/) (public domain).
 
 ## Licence
 

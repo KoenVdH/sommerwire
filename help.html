@@ -232,6 +232,13 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 <h3 id="h-pattern">Far field tab</h3>
 <ul>
   <li>Azimuth and elevation plots in dB relative to the maximum (rings at −3, −6, −10, −20, −30 dB). The azimuth cut is at the elevation of maximum gain; the elevation cut is toward the azimuth of maximum gain.</li>
+  <li id="h-map"><b>World map</b> draws the azimuth plot over a map, so you see which parts of the world the antenna favours. Set your location first, under <b>Location</b> (on the Calculate tab, or under Station in the workbench): press <b>Detect</b> and let the browser say where you are, or type a QTH locator (<code>JO20</code>, <code>JO20eu</code>) or latitude and longitude (<code>51.05, 3.72</code>). Then turn the compass beside it, or type a number, until +X points where your antenna's X axis really points, in degrees from <i>true</i> north (a magnetic compass is off by your local declination).
+    <ul>
+      <li>North is up, and the plot is turned with the antenna. The map is an azimuthal equidistant projection centred on you: every straight line from the centre is a short path, its direction is the beam heading, and its length is the distance, up to 20,000 km at the rim. The long path is the opposite direction.</li>
+      <li>Point at a place to read its bearing, its distance and the gain toward it, relative to the maximum and in dBi.</li>
+      <li>The size of the lobe is gain in dB, not range. Whether a place can be worked also depends on the band, the time, the ionosphere and the power. The plot is a cut at the elevation of maximum gain, while distant stations mostly arrive at 5–30°; when the maximum is above 45° a note says so.</li>
+      <li>Location and direction stay in this browser. They are not saved in <code>.maa</code> files or share links.</li>
+    </ul></li>
   <li>Choose total, horizontal or vertical polarization, or horizontal and vertical together. <b>Hold for comparison</b> keeps the current pattern on the plots as a reference; <b>Clear held</b> removes it.</li>
   <li>Under the plots, <b>Gain at takeoff angles</b> lists the figures line by line, each with its elevation, azimuth and what it means:
     <ul>
@@ -558,6 +565,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
   <li>R. L. Carrel, "Analysis and design of the log-periodic dipole antenna", University of Illinois, 1961; P. C. Butson, G. T. Thompson, "A note on the calculation of the gain of log-periodic dipole antennas", <i>IEEE Trans. Antennas Propag.</i>, 1976; the ARRL Antenna Book, chapter on log-periodic arrays. The LPDA design: τ, σ, the optimum σ for τ, the structure bandwidth and element count, and the feeder impedance.</li>
   <li>J. D. Kraus, <i>Antennas</i>, 2nd ed., McGraw-Hill, 1988. The axial-mode helix: circumference 0.75–1.33 λ, pitch angle 12–14°, conductor diameter, the beamwidth 52°/(C·√(nS)) and the feed resistance of about 140·C/λ Ω.</li>
   <li>IARU Region 1, 2 and 3 band plans: amateur band edges (from general knowledge; check the current plans).</li>
+  <li>Natural Earth, 1:110m land and country borders (public domain), as packed in world-atlas 2.0.2 by M. Bostock. The world map behind the azimuth plot.</li>
 </ul>
 
 <h2 id="h-licence">Author and licence</h2>

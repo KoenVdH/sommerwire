@@ -142,6 +142,7 @@ function build() {
     [/\(shown on the Geometry tab\)/g, '(shown under Feed and loads)'],
     [/of the Geometry tab/g, 'under Antenna'],
     [/on the Geometry tab/g, 'under Antenna'],
+    [/the Far field tab can draw/g, 'the Far field pane can draw'],
     [/the Far field tab draws/g, 'the Far field pane draws'],
     [/\(Feedback tab\)/g, '(About, at the top)']
   ];
@@ -155,7 +156,7 @@ function build() {
   const missing = [...body.matchAll(/ id="([\w-]+)"/g)].map(m => m[1]).filter(x => !ids.has(x) && new RegExp("['\"`]#" + x + "\\b").test(app));
   if (missing.length) fail('in classic.html but not in the workbench: ' + missing.join(', '));
 
-  return page + '<script id="srcEngine">\n' + src('engine.js') + '\n</script>\n<script>\n' + src('hexgen.js') + '\n</script>\n<script>\n' + src('structgen.js') +
+  return page + '<script id="srcEngine">\n' + src('engine.js') + '\n</script>\n<script>\n' + src('hexgen.js') + '\n</script>\n<script>\n' + src('worldmap.js') + '\n</script>\n<script>\n' + src('structgen.js') +
     '\n</script>\n<script id="srcStartgen">\n' + src('startgen.js') + '\n</script>\n<script>' + app + '</script>\n</body>\n</html>\n';
 }
 
