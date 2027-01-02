@@ -1547,6 +1547,9 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
     (model.sources || []).concat(model.loads || []).forEach(s => {
       const p = parsePos(s.pos); if (p && p.where === 'c') centerWires.add(p.wire);
     });
+    // a transmission line needs the centre node too: with an odd number of segments it would sit half a segment to one
+    // side, and rounding would choose which
+    (model.tls || []).forEach(t => [t.p1, t.p2].forEach(x => { const p = parsePos(x); if (p && p.where === 'c') centerWires.add(p.wire); }));
 
     const nodes = [];      // {p:[x,y,z], inc:[{seg, isEnd}], ground:bool}
     const nodeMap = new Map();
@@ -1577,7 +1580,7 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
       const cross = inSoil && ((A[2] <= -GROUND_CONTACT_TOL && B[2] >= GROUND_CONTACT_TOL) || (B[2] <= -GROUND_CONTACT_TOL && A[2] >= GROUND_CONTACT_TOL));
       if (!cross) lens = segmentLengths(L, w.seg | 0, inSoil && A[2] + B[2] < 0 ? soilLambda : segLambda, segCfg, a, centerWires.has(wi));
       else {
-        // pieces between the ends, the crossing point and (for a source or load at the centre) the centre
+        // pieces between the ends, the crossing point and (for a source, load or line at the centre) the centre
         const t0 = L * A[2] / (A[2] - B[2]), cuts = [0, t0, L];
         if (centerWires.has(wi) && Math.abs(L / 2 - t0) > 1e-6 * L) cuts.push(L / 2);
         cuts.sort((x, y) => x - y);
@@ -2184,9 +2187,9 @@ body.wb { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow:
       W.push({ i, a, b, r, L, n0: segs[l[0]].n0, n1: segs[l[l.length - 1]].n1, auto: !((wires[i] || {}).seg > 0),
         lo: [0, 1, 2].map(k => Math.min(a[k], b[k]) - Math.max(r, 0.0005)), hi: [0, 1, 2].map(k => Math.max(a[k], b[k]) + Math.max(r, 0.0005)) });
     }
-    // a centre node that a source or load keeps at every segmentation
+    // a centre node that a source, load or line keeps at every segmentation
     const sure = new Set();
-    (model.sources || []).concat(model.loads || []).forEach(x => { const q = parsePos(x.pos); if (q && q.where === 'c') sure.add(q.wire); });
+    (model.sources || []).concat(model.loads || []).map(x => x.pos).concat(...(model.tls || []).map(t => [t.p1, t.p2])).forEach(x => { const q = parsePos(x); if (q && q.where === 'c') sure.add(q.wire); });
     const on = (ni, w) => nodes[ni].inc.some(e => segs[e.seg].wire === w);
     // two nodes joined through a short wire (a feed gap) are not a miss
     const linked = (n0, n1, reach) => nodes[n0].inc.some(e => { const sg = segs[e.seg], m = sg.n0 === n0 ? sg.n1 : sg.n0; return sg.len <= reach && (m === n1 || nodes[m].inc.some(f => { const s2 = segs[f.seg]; return s2.len <= reach && (s2.n0 === n1 || s2.n1 === n1); })); });
@@ -5206,7 +5209,7 @@ const EXAMPLES = [
       sources: [{ pos: 'w11c', phase: 0, mag: 1, ratio: 2 }], loads: [],
       tls: [{ p1: 'w1c', p2: 'w2c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w2c', p2: 'w3c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w3c', p2: 'w4c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w4c', p2: 'w5c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w5c', p2: 'w6c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w6c', p2: 'w7c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w7c', p2: 'w8c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w8c', p2: 'w9c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w9c', p2: 'w10c', z0: 'Zline', vf: 1, len: '', rev: true }, { p1: 'w10c', p2: 'w11c', z0: 'Zline', vf: 1, len: '', rev: true }],
       ground: { type: 2, height: 0, eps: 13, sigma: 0.005 }, material: 2, z0: 50,
-      comment: 'Eleven elements (tau 0.9, sigma 0.06), 11 m down to 3.8 m, 16 mm aluminium tube, 8.6 m boom along X at 15 m; beams toward +X (the short end). The elements are fed by a 130 ohm line that is reversed (transposed) between each pair, modelled as ideal transmission lines; the source is on the shortest element. Feed impedance 70-110 ohm across 14-30 MHz, fed through an ideal 2:1 balun (Balun 2 on the source) into 50 ohm coax: SWR below about 1.5, F/B 16-35 dB, about 12 dBi with the ground reflection. No stub termination behind the longest element.' },
+      comment: 'Eleven elements (tau 0.9, sigma 0.06), 11 m down to 3.8 m, 16 mm aluminium tube, 8.6 m boom along X at 15 m; beams toward +X (the short end). The elements are fed by a 130 ohm line that is reversed (transposed) between each pair, modelled as ideal transmission lines; the source is on the shortest element. Feed impedance 70-110 ohm across 14-30 MHz, fed through an ideal 2:1 balun (Balun 2 on the source) into 50 ohm coax: on the amateur bands SWR below about 1.5, F/B 16-35 dB and about 12 dBi with the ground reflection. Between the bands the SWR reaches 1.8 near 27 MHz, and about 2.6 in a narrow dip near 22 MHz, where the gain drops by several dB. No stub termination behind the longest element.' },
   { name: 'Inverted-L, 160 m, elevated radials', freq: 1.84,
       params: exPars('Base=2.5 m height of the base and the radials',
         'Top=15 m height of the top of the vertical part',

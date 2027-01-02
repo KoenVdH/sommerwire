@@ -692,6 +692,9 @@
     (model.sources || []).concat(model.loads || []).forEach(s => {
       const p = parsePos(s.pos); if (p && p.where === 'c') centerWires.add(p.wire);
     });
+    // a transmission line needs the centre node too: with an odd number of segments it would sit half a segment to one
+    // side, and rounding would choose which
+    (model.tls || []).forEach(t => [t.p1, t.p2].forEach(x => { const p = parsePos(x); if (p && p.where === 'c') centerWires.add(p.wire); }));
 
     const nodes = [];      // {p:[x,y,z], inc:[{seg, isEnd}], ground:bool}
     const nodeMap = new Map();
@@ -722,7 +725,7 @@
       const cross = inSoil && ((A[2] <= -GROUND_CONTACT_TOL && B[2] >= GROUND_CONTACT_TOL) || (B[2] <= -GROUND_CONTACT_TOL && A[2] >= GROUND_CONTACT_TOL));
       if (!cross) lens = segmentLengths(L, w.seg | 0, inSoil && A[2] + B[2] < 0 ? soilLambda : segLambda, segCfg, a, centerWires.has(wi));
       else {
-        // pieces between the ends, the crossing point and (for a source or load at the centre) the centre
+        // pieces between the ends, the crossing point and (for a source, load or line at the centre) the centre
         const t0 = L * A[2] / (A[2] - B[2]), cuts = [0, t0, L];
         if (centerWires.has(wi) && Math.abs(L / 2 - t0) > 1e-6 * L) cuts.push(L / 2);
         cuts.sort((x, y) => x - y);
@@ -1329,9 +1332,9 @@
       W.push({ i, a, b, r, L, n0: segs[l[0]].n0, n1: segs[l[l.length - 1]].n1, auto: !((wires[i] || {}).seg > 0),
         lo: [0, 1, 2].map(k => Math.min(a[k], b[k]) - Math.max(r, 0.0005)), hi: [0, 1, 2].map(k => Math.max(a[k], b[k]) + Math.max(r, 0.0005)) });
     }
-    // a centre node that a source or load keeps at every segmentation
+    // a centre node that a source, load or line keeps at every segmentation
     const sure = new Set();
-    (model.sources || []).concat(model.loads || []).forEach(x => { const q = parsePos(x.pos); if (q && q.where === 'c') sure.add(q.wire); });
+    (model.sources || []).concat(model.loads || []).map(x => x.pos).concat(...(model.tls || []).map(t => [t.p1, t.p2])).forEach(x => { const q = parsePos(x); if (q && q.where === 'c') sure.add(q.wire); });
     const on = (ni, w) => nodes[ni].inc.some(e => segs[e.seg].wire === w);
     // two nodes joined through a short wire (a feed gap) are not a miss
     const linked = (n0, n1, reach) => nodes[n0].inc.some(e => { const sg = segs[e.seg], m = sg.n0 === n0 ? sg.n1 : sg.n0; return sg.len <= reach && (m === n1 || nodes[m].inc.some(f => { const s2 = segs[f.seg]; return s2.len <= reach && (s2.n0 === n1 || s2.n1 === n1); })); });
