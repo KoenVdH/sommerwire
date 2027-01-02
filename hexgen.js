@@ -47,5 +47,32 @@
     }
     return { wires, sources, tls, geo };
   }
+  /* The same wires, in the same order, as expressions of design parameters: the height, and per band the driver half-length
+   * A (Drv20), the reflector length B (Ref20) and the radius R (R20), which follows from A, B and the gap as above. With
+   * cos 30° and the edges at 60° to them, the driver ends at ((2R − A) cos 30°, A/2), the tail at (t cos 30°, (7R − B)/4). */
+  function hexbeamExprs(bands, opts) {
+    const o = Object.assign({ base: 0.15, spacing: 0.0075, rElem: 0.8, rPost: 1, centre: 'twin', height: 0 }, opts || {}), S = o.spacing;
+    const B = bands.slice().sort((a, b) => b.up - a.up), wires = [], zs = B.map(b => 'Hgt+' + fm(o.base + b.up));
+    const params = [{ name: 'Hgt', value: fm(o.height), kind: 'length', note: 'height of the base plate; the wires start 15 cm higher' }];
+    const add = (p, q, z, r, z2) => wires.push({ x1: p[0], y1: p[1], z1: z, x2: q[0], y2: q[1], z2: z2 || z, r: String(r), seg: '-1' });
+    B.forEach((b, i) => {
+      const n = parseInt(b.name, 10), A = 'Drv' + n, M = 'Ref' + n, R = 'R' + n, z = zs[i], c = R + '*cos(30)';
+      params.push({ name: A, value: fm(b.A), kind: 'length', note: 'length of each half of the ' + n + ' m driver' }, { name: M, value: fm(b.B), kind: 'length', note: 'length of the ' + n + ' m reflector' },
+        { name: R, value: '(' + A + '+' + fm(b.g) + '+' + M + '/2)/3.5', kind: 'length', note: 'radius of the ' + n + ' m hexagon, for a gap of ' + fm(b.g) + ' m between the tips' });
+      ['', '-'].forEach(sg => {
+        add(['0', sg + S], [c, sg + R + '/2'], z, o.rElem);
+        add([c, sg + R + '/2'], ['(2*' + R + '-' + A + ')*cos(30)', sg + A + '/2'], z, o.rElem);
+        add(['-' + c, sg + R + '/2'], ['0', sg + R], z, o.rElem);
+        add(['0', sg + R], ['(' + M + '-3*' + R + ')/2*cos(30)', sg + '(7*' + R + '-' + M + ')/4'], z, o.rElem);
+      });
+      add(['-' + c, '-' + R + '/2'], ['-' + c, R + '/2'], z, o.rElem);
+    });
+    if (o.centre === 'twin') {
+      add(['0', '-' + S], ['0', String(S)], zs[0], o.rPost);
+      for (let i = 0; i < zs.length - 1; i++) ['', '-'].forEach(sg => add(['0', sg + S], ['0', sg + S], zs[i], o.rPost, zs[i + 1]));
+    } else zs.forEach(z => add(['0', '-' + S], ['0', String(S)], z, o.rPost));
+    return { params, wires };
+  }
   root.hexbeamFromTable = hexbeamFromTable;
+  root.hexbeamExprs = hexbeamExprs;
 })(typeof globalThis !== 'undefined' ? globalThis : self);
