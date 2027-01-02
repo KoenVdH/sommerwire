@@ -2,7 +2,7 @@
  * The network always comes first, so a new version shows as soon as it is published; the copy is only used when the
  * network fails. A share link's model is after the #, which is never stored here. */
 const CACHE = 'sommerwire-pages';
-const PAGES = ['index.html', 'classic.html', 'workbench.html', 'help.html', 'engine.js', 'hexgen.js', 'structgen.js', 'startgen.js',
+const PAGES = ['index.html', 'classic.html', 'workbench.html', 'help.html', 'engine.js', 'hexgen.js', 'worldmap.js', 'structgen.js', 'startgen.js',
   'manifest.webmanifest', 'brand/icon.svg', 'brand/icon-192.png'];
 const FONTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const ROOT = new URL('./', self.location).href;

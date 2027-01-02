@@ -177,6 +177,9 @@ table.results.eff td:first-child { white-space: normal; font-family: var(--f-bod
 .canvasbox canvas { display: block; width: 100%; height: 100%; }
 .view3d { aspect-ratio: 16 / 10; max-height: 560px; cursor: grab; }
 .polar { aspect-ratio: 1 / 1; max-width: 100%; }
+#azMap[aria-pressed="true"] { background: var(--sel); border-color: var(--accent); }
+.place { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-start; } .place #xDial { width: 148px; height: 148px; flex: none; cursor: grab; touch-action: none; border-radius: 50%; }
+.place-in { display: grid; gap: 8px; flex: 1 1 15em; max-width: 21em; min-width: 0; } .place-row { display: flex; gap: 6px; align-items: end; } .place-row .fld { flex: 1; min-width: 0; } .place-row input { width: 100%; } .place #xBrg { width: 7em !important; } .place .hint { margin: 0; } .place .bad { color: var(--bad); }
 .chart { aspect-ratio: 16 / 7; }
 /* Conditions: the system as a vertical chain, each part with its symbol and its settings */
 .chain { position: relative; margin-top: 6px; }
@@ -550,6 +553,21 @@ footer a { color: var(--accent); }
         </div>
       </section>
       </div>
+      <section class="stage solo" aria-labelledby="st-place">
+        <div class="stage-icon" aria-hidden="true"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle id="ic-place" cx="14" cy="14" r="10"/><path d="M18.5 9.5l-2.7 6.3-6.3 2.7 2.7-6.3z"/></svg></div>
+        <div class="stage-body">
+          <h3 class="cond" id="st-place">Location <small>for the world map</small></h3>
+          <div class="place" id="placeBox">
+            <canvas id="xDial" role="slider" tabindex="0" aria-label="Compass direction of the X axis" aria-valuemin="0" aria-valuemax="359" title="The antenna from above, north up. Drag to turn it, or use the arrow keys."></canvas>
+            <div class="place-in">
+              <div class="place-row"><label class="fld"><span>Location</span><input id="qth" spellcheck="false" autocomplete="off" placeholder="JO20 or 51.05, 3.72" title="A QTH locator (JO20 or JO20eu), or latitude and longitude in degrees, north and east positive"></label><button type="button" id="qthFind" title="Ask the browser where you are">Detect</button></div>
+              <label class="fld"><span>X axis points to (° true)</span><input id="xBrg" inputmode="decimal" title="Compass direction of the +X axis of the model: 0 north, 90 east, 180 south, 270 west, from true north"></label>
+              <p class="hint" id="qthNote" role="status"></p>
+            </div>
+          </div>
+          <p class="hint">Turn the antenna until it points the way it really stands; +X is where the arrow points. With a location set, the Far field tab can draw the azimuth plot over a world map. Both settings stay in this browser: they are not in files or share links.</p>
+        </div>
+      </section>
       <ul class="warns" id="warnList"></ul>
     </div>
     <div class="card">
@@ -570,6 +588,7 @@ footer a { color: var(--accent); }
         <h2>Far-field patterns</h2>
         <div class="toolbar">
           <select id="polSel" aria-label="Polarization shown"><option value="tot">Total field</option><option value="h">Horizontal</option><option value="v">Vertical</option><option value="hv">Horizontal + vertical</option></select>
+          <button type="button" id="azMap" aria-pressed="false" title="A world map behind the azimuth plot, centred on your location, north up">World map</button>
           <button type="button" id="holdBtn">Hold for comparison</button>
           <button type="button" id="dropHold" class="ghost" hidden>Clear held</button>
         </div>
@@ -591,6 +610,7 @@ footer a { color: var(--accent); }
       <div class="tscroll"><table class="results" id="patFig"></table></div>
       <p class="hint">Mean gains are the radiated power averaged over the window and divided by its solid angle, as an isotropic antenna would have it (dBi). Your window needs both elevations; leave the azimuths empty for all round, or give them counter-clockwise (−30 to 30 is ±30° around the +X axis). Changing it recalculates; the gains at single elevations come from the elevation plot without recalculating.</p>
       <p class="hint">Scale: dB relative to the maximum, rings at −3, −6, −10, −20 and −30 dB. Azimuth 0° is the +X axis, counter-clockwise, matching the top view.</p>
+      <p class="hint" id="mapHint"><b>World map.</b> Turned on, north is up and the plot is turned the way your antenna stands. The map is centred on your location, so a straight line outward is the short path to everything on it. Point at a place to read its bearing, distance and the gain that way. The size of the lobe is gain, not range: how far you get depends on the band, the ionosphere and your power. The plot is a cut at the elevation of maximum gain; distant stations mostly arrive at 5–30°.</p>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
@@ -779,6 +799,7 @@ footer a { color: var(--accent); }
 
 <script src="engine.js"></script>
 <script src="hexgen.js"></script>
+<script src="worldmap.js"></script>
 <script src="structgen.js"></script>
 <script src="startgen.js"></script>
 <script>
@@ -3104,6 +3125,7 @@ function updateCoord() {
   el.textContent = t; el.hidden = !t;
 }
 function drawView() {
+  drawDial();
   const cv = $('#view3d'); if (!cv || !cv.offsetParent || !S.model) return;
   const { c, w, h } = prep(cv);
   const cam = camera(w, h); ED.cam = cam; const P = cam.P;
@@ -3405,31 +3427,40 @@ function drawView() {
 })();
 
 /* ---------------- polar plots ---------------- */
-function drawPolar(cv, series, half, ref) {
+// map: the bearing of the +X axis, with a world map behind the plot, north up; absent: azimuth from +X, as in the top view
+function drawPolar(cv, series, half, ref, map) {
   const { c, w, h } = prep(cv);
   const muted = css('--muted'), grid = css('--grid'), line = css('--line');
   const R = half ? Math.min(w / 2, h * 0.9) - 26 : Math.min(w, h) / 2 - 26;
   const cx = w / 2, cy = half ? h * 0.5 + R * 0.5 : h / 2;
   const rings = [0, -3, -6, -10, -20, -30];
   const rad = dB => Math.max(0, (dB + 40) / 40) * R;
+  const north = map !== undefined, turn = north ? 90 - map : 0;    // degrees from azimuth in the model to angle on the screen
+  if (north) WorldMap.draw(c, cx, cy, R, STATION.lat, STATION.lon, mapColours(), window.devicePixelRatio || 1);
   c.lineWidth = 1; c.font = FONT();
   for (const g of rings) {
-    c.strokeStyle = g === 0 ? line : grid; c.beginPath();
+    c.strokeStyle = g === 0 || north ? line : grid; c.beginPath();
     c.arc(cx, cy, rad(g), half ? Math.PI : 0, 2 * Math.PI); c.stroke();
     c.fillStyle = muted; if (g < 0) c.fillText(String(g), cx + 3, cy - rad(g) + 11);
   }
   for (let a = 0; a < 360; a += 30) {
     if (half && a > 180) continue;
     const t = a * Math.PI / 180;
-    c.strokeStyle = grid; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + R * Math.cos(t), cy - R * Math.sin(t)); c.stroke();
+    c.strokeStyle = north ? line : grid; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + R * Math.cos(t), cy - R * Math.sin(t)); c.stroke();
     c.fillStyle = muted; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(a + '°', cx + (R + 14) * Math.cos(t), cy - (R + 14) * Math.sin(t));
+    c.fillText(!north ? a + '°' : a % 90 ? (450 - a) % 360 + '°' : 'ENWS'[a / 90], cx + (R + 14) * Math.cos(t), cy - (R + 14) * Math.sin(t));
     c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  }
+  if (north) {                                             // where +X points
+    const t = turn * Math.PI / 180, x = cx + R * Math.cos(t), y = cy - R * Math.sin(t);
+    c.save(); c.translate(x, y); c.rotate(-t); c.fillStyle = muted; c.beginPath(); c.moveTo(0, 0); c.lineTo(-8, 4); c.lineTo(-8, -4); c.fill(); c.restore();
+    c.fillStyle = muted; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('X', cx + (R - 16) * Math.cos(t), cy - (R - 16) * Math.sin(t)); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   }
   for (const s of series) {
     c.strokeStyle = s.color; c.lineWidth = s.width || 2; c.setLineDash(s.dash ? [5, 4] : []);
     c.beginPath();
-    s.pts.forEach(([a, dB], i) => { const t = a * Math.PI / 180, r = rad(dB - ref); const x = cx + r * Math.cos(t), y = cy - r * Math.sin(t); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    s.pts.forEach(([a, dB], i) => { const t = (a + turn) * Math.PI / 180, r = rad(dB - ref); const x = cx + r * Math.cos(t), y = cy - r * Math.sin(t); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    if (north && series.length === 1) { c.globalAlpha = 0.12; c.fillStyle = s.color; c.fill(); c.globalAlpha = 1; }
     c.stroke(); c.setLineDash([]);
   }
 }
@@ -3449,19 +3480,114 @@ function drawPatterns() {
     return out;
   };
   const ref = Math.max(r.gain, S.held ? S.held.gain : -999);
-  drawPolar(az, build(r.cutAz, S.held && S.held.cutAz), false, ref);
+  drawPolar(az, build(r.cutAz, S.held && S.held.cutAz), false, ref, mapOn() ? STATION.x : undefined);
   drawPolar($('#elPlot'), build(r.cutEl, S.held && S.held.cutEl), r.ground > 0, ref);
-  $('#azTitle').textContent = 'Azimuth at ' + fmt(r.el, 1) + '° elevation · max ' + fmt(r.gain, 2) + ' dBi';
-  $('#elTitle').textContent = 'Elevation toward ' + fmt(r.az, 1) + '° azimuth · F/B ' + fmt(r.fb, 1) + ' dB';
+  azTitle(r);
+  $('#elTitle').textContent = 'Elevation toward ' + (mapOn() ? compass(r.az) : fmt(r.az, 1) + '° azimuth') + ' · F/B ' + fmt(r.fb, 1) + ' dB';
   let lg = '';
   if (mode === 'hv') lg += '<span><i style="border-color:var(--accent)"></i>Horizontal</span><span><i style="border-color:var(--trace2)"></i>Vertical</span><span>' + fmt(r.f, 3) + ' MHz</span>';
   else lg += '<span><i style="border-color:var(--accent)"></i>' + { tot: 'Total', h: 'Horizontal', v: 'Vertical' }[mode] + ' · ' + fmt(r.f, 3) + ' MHz</span>';
   if (S.held) lg += '<span><i class="dash" style="border-color:var(--muted)"></i>Held' + (mode === 'hv' ? ' (total)' : '') + ': <span class="heldName"></span></span>';
   $('#patLegend').innerHTML = lg;
+  if (mapOn() && r.el > 45) $('#patLegend').insertAdjacentHTML('beforeend', '<span>This cut is at ' + fmt(r.el, 0) + '° elevation: it says little about distant stations</span>');
   if (S.held) $('#patLegend .heldName').textContent = S.held.label;
   drawFF3D();
 }
 $('#polSel').onchange = drawPatterns;
+
+/* ---------------- station: location, direction of the X axis, world map ---------------- */
+// where the antenna stands: kept in this browser only, never in a file or a share link, as it says where someone lives.
+// map: null until chosen; a first location turns it on
+const STATION = { at: '', lat: null, lon: null, x: 90, map: null };
+try { Object.assign(STATION, JSON.parse(localStorage.getItem('sw-station') || '{}')); } catch (e) { /* storage blocked */ }
+if (!Number.isFinite(STATION.x)) STATION.x = 90;
+const saveStation = () => { try { localStorage.setItem('sw-station', JSON.stringify(STATION)); } catch (e) { /* storage blocked */ } };
+const placed = () => Number.isFinite(STATION.lat) && Number.isFinite(STATION.lon);
+const mapOn = () => STATION.map === true && placed();
+const compass = az => { const b = WorldMap.bearing(az, STATION.x); return Math.round(b) % 360 + '° ' + WorldMap.wind(b); };
+const mapColours = () => ({ sea: [css('--accent'), 0.07], land: [css('--muted'), 0.24], coast: [css('--muted'), 0.75], border: [css('--muted'), 0.35], text: [css('--ink'), 0.75], halo: [css('--field'), 0.6], font: '10px ' + css('--f-body') });
+// the line over the azimuth plot: what the plot shows, or what is under the pointer
+let mapAt = null;
+function azTitle(r) {
+  const el = $('#azTitle');
+  if (!mapOn()) { el.textContent = 'Azimuth at ' + fmt(r.el, 1) + '° elevation · max ' + fmt(r.gain, 2) + ' dBi'; return; }
+  if (!mapAt) { el.textContent = 'Max toward ' + compass(r.az) + ' · ' + fmt(r.gain, 2) + ' dBi at ' + fmt(r.el, 1) + '° elevation'; return; }
+  const az = WorldMap.bearing(mapAt.brg, STATION.x), mode = $('#polSel').value, k = { h: 2, v: 3 }[mode] || 1;
+  const p = r.cutAz.reduce((a, b) => { const d = q => Math.abs(((q[0] - az) % 360 + 540) % 360 - 180); return d(b) < d(a) ? b : a; });
+  const km = mapAt.dist * WorldMap.HALF, far = U.ft ? km / 1.609344 : km;
+  el.textContent = Math.round(mapAt.brg) % 360 + '° ' + WorldMap.wind(mapAt.brg) + ' · ' + fmt(p[k] - r.gain, 1) + ' dB · ' + Math.round(far / 50) * 50 + (U.ft ? ' miles' : ' km') + ' · ' + fmt(p[k], 1) + ' dBi';
+}
+(function azPointer() {
+  const cv = $('#azPlot'), leave = () => { if (mapAt) { mapAt = null; drawPatterns(); } };
+  const move = e => {
+    if (!mapOn() || !S.last) return;
+    const b = cv.getBoundingClientRect(), R = Math.min(b.width, b.height) / 2 - 26, x = e.clientX - b.left - b.width / 2, y = b.top + b.height / 2 - e.clientY, d = Math.hypot(x, y) / R;
+    if (d > 1) { leave(); return; }
+    mapAt = { brg: (Math.atan2(x, y) * 180 / Math.PI + 360) % 360, dist: d }; drawPatterns();
+  };
+  cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', move); cv.addEventListener('pointerleave', leave);
+})();
+function renderStation() {
+  if (document.activeElement !== $('#qth')) $('#qth').value = STATION.at;
+  if (document.activeElement !== $('#xBrg')) $('#xBrg').value = String(+STATION.x.toFixed(1));
+  $('#azMap').setAttribute('aria-pressed', String(mapOn()));
+  $('#xDial').setAttribute('aria-valuenow', String(Math.round(STATION.x) % 360)); $('#xDial').setAttribute('aria-valuetext', Math.round(STATION.x) % 360 + ' degrees, ' + WorldMap.wind(STATION.x));
+  drawDial(); drawPatterns();
+}
+const placeNote = (t, bad) => { const n = $('#qthNote'); n.textContent = t; n.classList.toggle('bad', !!bad); };
+const placeText = () => { const d = (v, p, n) => Math.abs(v).toFixed(2) + '° ' + (v < 0 ? n : p); return placed() ? WorldMap.locator(STATION.lat, STATION.lon) + ' · ' + d(STATION.lat, 'N', 'S') + ', ' + d(STATION.lon, 'E', 'W') : ''; };
+function setPlace(text) {
+  const p = WorldMap.parsePlace(text);
+  if (!text.trim()) { STATION.at = ''; STATION.lat = STATION.lon = null; placeNote(''); }
+  else if (!p) { placeNote('Type a locator such as JO20 or JO20eu, or latitude, longitude such as 51.05, 3.72.', true); return; }
+  else { Object.assign(STATION, { at: text.trim(), lat: p.lat, lon: p.lon }); if (STATION.map === null) STATION.map = true; placeNote(placeText()); }
+  saveStation(); renderStation();
+}
+$('#qth').onchange = e => setPlace(e.target.value);
+$('#qthFind').onclick = () => {
+  if (!navigator.geolocation) { placeNote('This browser cannot tell where it is: type your locator.', true); return; }
+  placeNote('Asking the browser…'); $('#qthFind').disabled = true;
+  const done = f => x => { $('#qthFind').disabled = false; f(x); };
+  // a locator of six characters (about 5 km) is all the map needs, so no more than that is kept
+  navigator.geolocation.getCurrentPosition(done(p => { const l = WorldMap.locator(p.coords.latitude, p.coords.longitude); $('#qth').value = l; setPlace(l); }),
+    done(e => placeNote(e.code === 1 ? 'The browser did not allow it: type your locator instead.' : 'The browser could not find your location: type your locator instead.', true)),
+    { maximumAge: 3600000, timeout: 20000 });
+};
+const setX = b => { STATION.x = ((b % 360) + 360) % 360; saveStation(); renderStation(); };
+$('#xBrg').oninput = e => { const v = parseFloat(e.target.value.replace(',', '.')); if (Number.isFinite(v)) setX(v); };
+$('#xBrg').onchange = e => { e.target.value = String(+STATION.x.toFixed(1)); };
+$('#azMap').onclick = () => {
+  if (!placed()) { STATION.map = true; saveStation(); showTab('calc'); placeNote('Set your location to see the world map.'); $('#qth').focus(); return; }
+  STATION.map = !mapOn(); saveStation(); renderStation();
+};
+// the antenna from above on a compass: north up, turned so that +X points to its bearing
+function drawDial() {
+  const cv = $('#xDial'); if (!cv.offsetParent || !S.model) return;
+  const { c, w, h } = prep(cv), R = Math.min(w, h) / 2 - 15, t = (90 - STATION.x) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
+  const acc = css('--accent'), muted = css('--muted'), line = css('--line');
+  c.translate(w / 2, h / 2); c.lineWidth = 1; c.strokeStyle = line; c.fillStyle = css('--field'); c.beginPath(); c.arc(0, 0, R, 0, 2 * Math.PI); c.fill(); c.stroke();
+  for (let a = 0; a < 360; a += 10) { const q = a * Math.PI / 180, k = R - (a % 90 ? a % 30 ? 3 : 6 : 9); c.beginPath(); c.moveTo(R * Math.sin(q), -R * Math.cos(q)); c.lineTo(k * Math.sin(q), -k * Math.cos(q)); c.stroke(); }
+  c.font = '600 11px ' + css('--f-body'); c.fillStyle = muted; c.textAlign = 'center'; c.textBaseline = 'middle';
+  [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]].forEach(([n, x, y]) => c.fillText(n, x * (R + 8), y * (R + 8)));
+  const W = numWires().filter(Boolean), P = W.flatMap(v => [v.a, v.b]);
+  if (P.length) {
+    const m = k => [Math.min(...P.map(p => p[k])), Math.max(...P.map(p => p[k]))], [x0, x1] = m(0), [y0, y1] = m(1), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const s = 0.66 * R / Math.max(Math.hypot(x1 - x0, y1 - y0) / 2, 1e-3), at = p => { const x = (p[0] - mx) * s, y = (p[1] - my) * s; return [x * ct - y * st, -(x * st + y * ct)]; };
+    c.strokeStyle = css('--ink'); c.lineWidth = 1.6; c.lineCap = 'round';
+    W.forEach(v => { const a = at(v.a), b = at(v.b); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.5) { c.fillStyle = css('--ink'); c.beginPath(); c.arc(a[0], a[1], 2.2, 0, 2 * Math.PI); c.fill(); } else { c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); } });
+  }
+  c.rotate(-t); c.strokeStyle = c.fillStyle = acc; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(R - 10, 0); c.stroke(); c.beginPath(); c.moveTo(R - 2, 0); c.lineTo(R - 12, 5); c.lineTo(R - 12, -5); c.fill();
+  c.translate(R - 21, -9); c.rotate(t); c.fillText('X', 0, 0);
+}
+(function dialInput() {
+  const cv = $('#xDial'); let from = null;
+  const at = e => { const b = cv.getBoundingClientRect(); return Math.atan2(e.clientX - b.left - b.width / 2, b.top + b.height / 2 - e.clientY) * 180 / Math.PI; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); from = at(e) - STATION.x; });
+  cv.addEventListener('pointermove', e => { if (from !== null) setX(Math.round((at(e) - from) / 5) * 5); });       // steps of 5°; the field takes any value
+  cv.addEventListener('pointerup', () => { from = null; }); cv.addEventListener('pointercancel', () => { from = null; });
+  cv.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 15, PageDown: -15 }[e.key]; if (d) { e.preventDefault(); setX(STATION.x + d); } });
+})();
+placeNote(placeText());
 
 /* mini far-field plots beside the 3D editor */
 function drawEdPolar() {
@@ -4612,8 +4738,9 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
-const SW_VERSION = '2.2.0', SW_DATE = '2027-01-02';
+const SW_VERSION = '2.3.0', SW_DATE = '2027-01-02';
 $('#swVer').textContent = 'v' + SW_VERSION + ' · ' + SW_DATE;
+renderStation();
 startWorker().finally(async () => {
   // a share link opens its antenna in the 3D editor, calculated; otherwise the first visit shows the 3-element Yagi,
   // calculated, turning slowly in the 3D editor, and later visits reopen the last tab

@@ -78,6 +78,9 @@
     </div>
 
     <div class="side" data-sidebox="station" hidden>
+      <section class="sec" data-sec="place"><header>{{icon:ic-place}}<button type="button" class="sec-t">Location <small>for the world map</small></button><button type="button" class="qm" popovertarget="h-place">?</button></header>
+        <div class="pop" popover id="h-place">{{hint:Turn the antenna until it points}}</div>
+        <div class="sec-b">{{id:placeBox}}</div></section>
       <section class="sec" data-sec="xfmr"><header>{{icon:st-xfmr}}<button type="button" class="sec-t">Unun or balun <small>at the feed point</small></button></header>
         <div class="sec-b"><div class="fg">{{fld:xPre}}{{fld:fAmb}}</div>{{id:xDet}}{{id:xNote}}</div></section>
       <section class="sec" data-sec="line"><header>{{icon:st-feed}}<button type="button" class="sec-t">Feed line <small>to the shack</small></button></header>
@@ -160,9 +163,9 @@
 
       <section class="pane" id="paneFar" aria-label="Far field">
         <header><div class="ptabs" role="tablist" data-tabs="far"><button type="button" role="tab" data-view="polarView">Far field</button></div>
-          <div class="ptools" data-for="polarView">{{id:polSel}}<button type="button" id="holdBtn" title="Hold for comparison: keeps this pattern in view, dashed">Hold</button><button type="button" id="dropHold" class="ghost" hidden>Clear held</button><button type="button" popovertarget="anglePop" title="The elevations and the window of the gain table">Angles ▾</button><button type="button" class="qm" popovertarget="h-pol">?</button></div>
+          <div class="ptools" data-for="polarView">{{id:polSel}}{{id:azMap}}<button type="button" id="holdBtn" title="Hold for comparison: keeps this pattern in view, dashed">Hold</button><button type="button" id="dropHold" class="ghost" hidden>Clear held</button><button type="button" popovertarget="anglePop" title="The elevations and the window of the gain table">Angles ▾</button><button type="button" class="qm" popovertarget="h-pol">?</button></div>
           <button type="button" class="max" data-max="paneFar" title="Fill the results side with this pane; again to go back" aria-label="Maximize">⤢</button></header>
-        <div class="pop" popover id="h-pol">{{hint:Scale: dB relative to the maximum}}
+        <div class="pop" popover id="h-pol">{{hint:Scale: dB relative to the maximum}}{{id:mapHint}}
           <p class="hint"><b>Gain at angles.</b> Point at a row of the table to read what the figure means, or enlarge the pane to see it beside each one. Angles ▾ sets the elevations and your window.</p>{{hint:Mean gains are the radiated power}}{{id:patPol}}</div>
         <div class="pop" popover id="anglePop"><h3>Gain at angles</h3>{{fld:toAt}}
           <div class="fg">{{fld:toE1}}{{fld:toE2}}{{fld:toA1}}{{fld:toA2}}</div></div>

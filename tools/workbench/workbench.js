@@ -13,6 +13,7 @@ function showSide(name) {
   $$('[data-side]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.side === name)));
   $$('[data-sidebox]').forEach(p => p.hidden = p.dataset.sidebox !== name);
   $('#optDock').hidden = name !== 'antenna' && name !== 'feed';
+  if (name === 'station') redraw();
 }
 $$('[data-side]').forEach(b => b.onclick = () => showSide(b.dataset.side));
 // one view of a pane
@@ -26,7 +27,7 @@ function showView(pane, id) {
 }
 $$('[data-tabs] button').forEach(b => b.onclick = () => showView(b.parentElement.dataset.tabs, b.dataset.view));
 // the names the shared code uses for the tabs of the classic page
-function showTab(name) { if (name === 'geometry') showSide('antenna'); else if (name === 'view') { showView('model', 'modelView'); maximize(null); } }
+function showTab(name) { if (name === 'geometry') showSide('antenna'); else if (name === 'calc') { maximize(null); showSide('station'); } else if (name === 'view') { showView('model', 'modelView'); maximize(null); } }
 
 function maximize(id) {
   ['paneModel', 'paneFar', 'paneDock', 'panePower'].forEach(p => document.body.classList.toggle('max-' + p, p === id));
