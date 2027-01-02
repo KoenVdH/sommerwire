@@ -8,6 +8,10 @@ if (matchMedia('(max-width: 999px)').matches && screen.width < 1000 && !/[?&]wor
 </script>
 <title>sommerwire.com</title>
 <link rel="icon" href="brand/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f151b" media="(prefers-color-scheme: dark)">
 <script>
 // day or night colours chosen in the header, kept in this browser; without a choice the system setting decides
 try { const t = JSON.parse(localStorage.getItem('sw-prefs') || '{}').theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }
@@ -6105,6 +6109,9 @@ function convertFreeFields(k) {
 function applyTheme() {
   const root = document.documentElement;
   if (PREFS.theme === 'light' || PREFS.theme === 'dark') root.dataset.theme = PREFS.theme; else root.removeAttribute('data-theme');
+  // the title bar of the installed app follows too
+  const bar = { light: '#eef1f4', dark: '#0f151b' };
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = bar[PREFS.theme] || bar[m.media.includes('dark') ? 'dark' : 'light']; });
 }
 $('#prefUnits').value = PREFS.units === 'ft' ? 'ft' : 'm';
 $('#prefTheme').value = ['light', 'dark'].includes(PREFS.theme) ? PREFS.theme : 'auto';
@@ -9490,6 +9497,12 @@ addEventListener('hashchange', () => {
   if (!location.hash.startsWith(SHARE_KEY)) return;
   sharedModel().then(m => { if (m) { openShared(m); showTab('view'); $('#calcBtn').click(); } }, e => sharedNote(e.message, true));
 });
+
+/* ---------------- installing as an app, and working without internet (sw.js) ---------------- */
+// only on a web address: a page opened from disk has no service worker, and a browser may refuse one
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* not available here */ }));
+}
 
 /* ---------------- boot ---------------- */
 // bump with every published change, so people can see which version their browser is showing
